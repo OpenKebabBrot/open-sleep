@@ -1,6 +1,6 @@
 # open-sleep – Roadmap
 
-Stand: 2026-12-23. Phase 1 ist freigegeben und in Arbeit.
+Stand: 2026-12-23. Phase 1 ist gebaut, der Test auf dem Pixel steht aus.
 
 Ziel: ein Schlaf-Tracker wie Sleep Cycle, aber kostenlos und lokal: ohne Konto, ohne Cloud, ohne Telemetrie. Plattform: Android (Pixel 9 Pro). Basis: Fork von [FOSS Snore Detector](https://github.com/elgrande73/FOSS-snore-detector-android-app) (Apache-2.0).
 
@@ -21,11 +21,11 @@ Aufwand: **S** = kleine Änderung, **M** = mehrere Dateien, **L** = eigenes Teil
 
 | Bereich | Stand |
 |---|---|
-| Build | Debug-APK baut, 41 Unit-Tests grün (2026-12-23, Server) |
+| Build | Tests, Lint und signierte APK laufen in GitHub Actions |
 | Schnarchen | Erkennung, Clips, Verlauf und Export aus der Fork-Basis |
 | Bewegung | Beschleunigungssensor, ein Wert je 30 Sekunden |
-| Schlafkurve | Vorhanden, fachlich noch nicht belastbar (siehe Phase 1) |
-| Aufbewahrung | Einstellbar, Löschen bisher nur per Knopf |
+| Schlafkurve | Je Nacht wach / ruhig / unruhig, Schwellen noch nicht kalibriert |
+| Aufbewahrung | Clips werden nach 14 Tagen gelöscht, einzelne lassen sich behalten |
 | Auf dem Handy | **Noch nie getestet** |
 
 ## Phase 1 – Eine ehrliche Nacht (v0.1)
@@ -42,6 +42,8 @@ Aufwand: **S** = kleine Änderung, **M** = mehrere Dateien, **L** = eigenes Teil
 | 1.8 | CI: Tests und signierte APK als Release | Updates per Obtainium wie bei open-remote | M |
 
 **Fertig, wenn:** drei echte Nächte auf dem Pixel ohne Abbruch durchlaufen, jede Nacht einzeln erscheint und Akkuverbrauch sowie Datenlücken notiert sind.
+
+Offen aus dem Code-Review: Mikrofonausfall mitten in der Nacht melden, Lautstärkekurve über die ganze Nacht statt der letzten 3,5 Stunden, versehentliche Kurz-Nächte verwerfen.
 
 ## Phase 2 – Wecker (v0.2)
 

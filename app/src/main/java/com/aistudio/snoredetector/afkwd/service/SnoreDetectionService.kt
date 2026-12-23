@@ -103,6 +103,7 @@ class SnoreDetectionService : Service() {
 
         const val NOTIFICATION_ID = 54321
         const val EVENT_NOTIFICATION_ID = 54322
+        const val INTERRUPTED_NOTIFICATION_ID = 54323
         const val CHANNEL_ID = "snore_detector_service_channel"
         const val CHANNEL_EVENT_ID = "snore_detector_events_channel"
 
@@ -133,6 +134,10 @@ class SnoreDetectionService : Service() {
 
         private val _currentSessionData = MutableStateFlow<List<AmplitudePoint>>(emptyList())
         val currentSessionData = _currentSessionData.asStateFlow()
+
+        fun clearSessionData() {
+            _currentSessionData.value = emptyList()
+        }
 
         private val _configuredInputDeviceName = MutableStateFlow(AudioInputDevice.PHONE_MIC.name)
         val configuredInputDeviceName = _configuredInputDeviceName.asStateFlow()
@@ -257,6 +262,11 @@ class SnoreDetectionService : Service() {
                 component = "Service"
             )
             if (startTimeMillis == 0L) {
+                sendEventNotification(
+                    INTERRUPTED_NOTIFICATION_ID,
+                    "Aufzeichnung abgebrochen",
+                    "Zum Fortsetzen tippen und „Schlafen gehen“ drücken."
+                )
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -951,7 +961,10 @@ class SnoreDetectionService : Service() {
      * Send an immediate Android notification when a snoring incident is confirmed.
      * Delivered on a dedicated high-priority channel suitable for notification-forwarding tools (e.g. Gadgetbridge).
      */
-    private fun sendSnoreEventNotification() {
+    private fun sendSnoreEventNotification() =
+        sendEventNotification(EVENT_NOTIFICATION_ID, "Schnarchen erkannt", "Es wurde ein Schnarch-Ereignis erkannt.")
+
+    private fun sendEventNotification(id: Int, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(
                     this,
@@ -974,8 +987,8 @@ class SnoreDetectionService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_EVENT_ID)
-            .setContentTitle("Schnarchen erkannt")
-            .setContentText("Es wurde ein Schnarch-Ereignis erkannt.")
+            .setContentTitle(title)
+            .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -985,7 +998,7 @@ class SnoreDetectionService : Service() {
             .build()
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(EVENT_NOTIFICATION_ID, notification)
+        manager.notify(id, notification)
     }
 
     private fun buildNotification(text: String): Notification {
@@ -1141,7 +1154,14 @@ class SnoreDetectionService : Service() {
                     }
                 }
             }
-            if (!started) Log.w(TAG, "Actigraphy not started (no accelerometer or listener failure)")
+            if (!started) {
+                ErrorLogger.log(
+                    context = applicationContext,
+                    errorType = "MOVEMENT_SENSOR_ERROR",
+                    message = "Bewegungssensor konnte nicht gestartet werden. Für diese Nacht fehlt die Schlafschätzung.",
+                    component = "ActigraphyCollector"
+                )
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start actigraphy", e)
         }

@@ -425,6 +425,9 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     fun updateSaveAudioClips(value: Boolean) {
         _saveAudioClips.value = value
         prefs.edit().putBoolean("saveAudioClips", value).apply()
+        if (SnoreDetectionService.isServiceRunning.value) {
+            startServiceDetection()
+        }
     }
 
     fun updateIgnoreDuringMediaPlayback(value: Boolean) {
@@ -546,6 +549,9 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
                 Log.e("SnoreVM", "Failed to clear audio files", e)
             }
             repository.clearHistory()
+            SnoreDetectionService.clearSessionData()
+            _lastSavedTimeline.value = emptyList()
+            withContext(Dispatchers.IO) { File(context.filesDir, "last_measurement.txt").delete() }
         }
     }
 
