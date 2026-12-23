@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Snore Detector"
+rootProject.name = "open-sleep"
 
 include(":app")

@@ -21,11 +21,12 @@ android {
   compileSdk = 35
 
   defaultConfig {
-    applicationId = "com.aistudio.snoredetector.afkwd"
+    // Der namespace bleibt wie im Original, damit Upstream-Änderungen mergebar bleiben.
+    applicationId = "io.github.openkebabbrot.opensleep"
     minSdk = 24
     targetSdk = 35
-    versionCode = 3
-    versionName = "1.1.1"
+    versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+    versionName = providers.gradleProperty("versionName").orNull ?: "0.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
