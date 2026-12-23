@@ -23,8 +23,8 @@ data class AudioInputDevice(
     companion object {
         val PHONE_MIC = AudioInputDevice(
             id = -1,
-            name = "Phone microphone",
-            typeDescription = "Built-in Phone Microphone",
+            name = "Handy-Mikrofon",
+            typeDescription = "Eingebautes Handy-Mikrofon",
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) AudioDeviceInfo.TYPE_BUILTIN_MIC else 15,
             isBuiltIn = true
         )
@@ -308,11 +308,11 @@ object AudioInputManager {
 
                 val displayName = when {
                     isUsb && !rawName.isNullOrBlank() && rawName != "Android" && !isGenericVendorLabel(rawName) -> rawName
-                    isUsb -> "USB Audio Microphone"
+                    isUsb -> "USB-Mikrofon"
                     isBt && !rawName.isNullOrBlank() && rawName != "Android" && !isGenericVendorLabel(rawName) -> rawName
-                    isBt -> "Bluetooth Microphone (${getDeviceTypeName(type)})"
+                    isBt -> "Bluetooth-Mikrofon (${getDeviceTypeName(type)})"
                     isWired && !rawName.isNullOrBlank() && rawName != "Android" && !isGenericVendorLabel(rawName) -> rawName
-                    isWired -> "Wired Headset Microphone"
+                    isWired -> "Kabel-Headset-Mikrofon"
                     else -> getDeviceTypeName(type)
                 }
 
@@ -413,7 +413,7 @@ object AudioInputManager {
                     configuredDisplayName = AudioInputDevice.PHONE_MIC.name,
                     activeDisplayName = AudioInputDevice.PHONE_MIC.name,
                     isFallback = false,
-                    actualDeviceTypeName = "Internal Phone Microphone",
+                    actualDeviceTypeName = "Internes Handy-Mikrofon",
                     actualProductName = ""
                 )
             } else {
@@ -422,7 +422,7 @@ object AudioInputManager {
                     configuredDisplayName = configuredDisplayName,
                     activeDisplayName = AudioInputDevice.PHONE_MIC.name,
                     isFallback = true,
-                    actualDeviceTypeName = "Internal Phone Microphone",
+                    actualDeviceTypeName = "Internes Handy-Mikrofon",
                     actualProductName = ""
                 )
             }
@@ -438,11 +438,11 @@ object AudioInputManager {
 
         val routedPeripheralDisplayName = when {
             isRoutedUsb && routedProductName.isNotBlank() && routedProductName != "Android" && !isGenericVendorLabel(routedProductName) -> routedProductName
-            isRoutedUsb -> "USB Audio Microphone"
+            isRoutedUsb -> "USB-Mikrofon"
             isRoutedBt && routedProductName.isNotBlank() && routedProductName != "Android" && !isGenericVendorLabel(routedProductName) -> routedProductName
-            isRoutedBt -> "Bluetooth Microphone (${getDeviceTypeName(routedType)})"
+            isRoutedBt -> "Bluetooth-Mikrofon (${getDeviceTypeName(routedType)})"
             isRoutedWired && routedProductName.isNotBlank() && routedProductName != "Android" && !isGenericVendorLabel(routedProductName) -> routedProductName
-            isRoutedWired -> "Wired Headset Microphone"
+            isRoutedWired -> "Kabel-Headset-Mikrofon"
             else -> routedProductName.takeIf { it.isNotBlank() } ?: routedTypeName
         }
 
@@ -474,7 +474,7 @@ object AudioInputManager {
             val isDirectIdMatch = routedDevice.id == configuredId
             val isCategoryMatch = (configuredDisplayName.contains("Bluetooth", ignoreCase = true) && isRoutedBt) ||
                     (configuredDisplayName.contains("USB", ignoreCase = true) && isRoutedUsb) ||
-                    (configuredDisplayName.contains("Wired", ignoreCase = true) && isRoutedWired) ||
+                    (configuredDisplayName.contains("Kabel", ignoreCase = true) && isRoutedWired) ||
                     (routedProductName.isNotBlank() && routedProductName.equals(configuredDisplayName, ignoreCase = true))
 
             if (isDirectIdMatch || isCategoryMatch) {
@@ -595,28 +595,28 @@ object AudioInputManager {
 
     fun getDeviceTypeName(type: Int): String {
         return when (type) {
-            AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Internal Phone Microphone"
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth Headset / Mask (SCO)"
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth Audio Device"
-            AudioDeviceInfo.TYPE_BLE_HEADSET -> "BLE Headset Microphone"
-            AudioDeviceInfo.TYPE_BLE_SPEAKER -> "BLE Microphone"
-            AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired Headset Microphone"
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "Wired Headphones"
-            AudioDeviceInfo.TYPE_USB_HEADSET -> "USB Headset Microphone"
-            AudioDeviceInfo.TYPE_USB_DEVICE -> "USB Audio Microphone"
-            AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB Audio Accessory"
-            AudioDeviceInfo.TYPE_LINE_ANALOG -> "Analog Line-in"
-            AudioDeviceInfo.TYPE_LINE_DIGITAL -> "Digital Line-in"
-            AudioDeviceInfo.TYPE_AUX_LINE -> "Auxiliary Audio Line"
-            AudioDeviceInfo.TYPE_BUS -> "System Bus Audio"
-            AudioDeviceInfo.TYPE_TELEPHONY -> "Telephony RX/TX"
-            AudioDeviceInfo.TYPE_REMOTE_SUBMIX -> "Remote Submix Loopback"
-            AudioDeviceInfo.TYPE_FM_TUNER -> "FM Tuner"
-            AudioDeviceInfo.TYPE_TV_TUNER -> "TV Tuner"
-            AudioDeviceInfo.TYPE_IP -> "IP Audio Stream"
-            AudioDeviceInfo.TYPE_HEARING_AID -> "Hearing Aid Microphone"
-            AudioDeviceInfo.TYPE_DOCK -> "Dock Audio"
-            else -> "Audio Input (Type $type)"
+            AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Internes Handy-Mikrofon"
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth-Headset / Schlafmaske (SCO)"
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth-Audiogerät"
+            AudioDeviceInfo.TYPE_BLE_HEADSET -> "BLE-Headset-Mikrofon"
+            AudioDeviceInfo.TYPE_BLE_SPEAKER -> "BLE-Mikrofon"
+            AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Kabel-Headset-Mikrofon"
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "Kabelkopfhörer"
+            AudioDeviceInfo.TYPE_USB_HEADSET -> "USB-Headset-Mikrofon"
+            AudioDeviceInfo.TYPE_USB_DEVICE -> "USB-Mikrofon"
+            AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB-Audiozubehör"
+            AudioDeviceInfo.TYPE_LINE_ANALOG -> "Analoger Line-Eingang"
+            AudioDeviceInfo.TYPE_LINE_DIGITAL -> "Digitaler Line-Eingang"
+            AudioDeviceInfo.TYPE_AUX_LINE -> "Aux-Eingang"
+            AudioDeviceInfo.TYPE_BUS -> "System-Audiobus"
+            AudioDeviceInfo.TYPE_TELEPHONY -> "Telefonie"
+            AudioDeviceInfo.TYPE_REMOTE_SUBMIX -> "Interner Audiomix"
+            AudioDeviceInfo.TYPE_FM_TUNER -> "UKW-Tuner"
+            AudioDeviceInfo.TYPE_TV_TUNER -> "TV-Tuner"
+            AudioDeviceInfo.TYPE_IP -> "IP-Audiostream"
+            AudioDeviceInfo.TYPE_HEARING_AID -> "Hörgerät-Mikrofon"
+            AudioDeviceInfo.TYPE_DOCK -> "Dock-Audio"
+            else -> "Audioeingang (Typ $type)"
         }
     }
 

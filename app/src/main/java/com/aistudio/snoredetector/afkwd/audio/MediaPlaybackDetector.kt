@@ -46,7 +46,7 @@ class MediaPlaybackDetector(
     val isMediaPlaying: StateFlow<Boolean> = _isMediaPlaying.asStateFlow()
 
     private val _playbackStatus = MutableStateFlow(
-        MediaPlaybackStatus(isMediaPlaying = false, description = "No media playing")
+        MediaPlaybackStatus(isMediaPlaying = false, description = "Keine Medienwiedergabe")
     )
     val playbackStatus: StateFlow<MediaPlaybackStatus> = _playbackStatus.asStateFlow()
 
@@ -82,7 +82,7 @@ class MediaPlaybackDetector(
             if (!isMusicActive) {
                 return MediaPlaybackStatus(
                     isMediaPlaying = false,
-                    description = "No media playing",
+                    description = "Keine Medienwiedergabe",
                     activeMediaCount = 0
                 )
             }
@@ -92,7 +92,7 @@ class MediaPlaybackDetector(
                 // When configs list is empty or unavailable (API < 26), isMusicActive=true indicates media stream playback.
                 return MediaPlaybackStatus(
                     isMediaPlaying = true,
-                    description = "Media playback active (music stream)",
+                    description = "Medienwiedergabe läuft (Musikkanal)",
                     activeMediaCount = 1
                 )
             }
@@ -108,9 +108,9 @@ class MediaPlaybackDetector(
             val isPlaying = mediaConfigs.isNotEmpty()
 
             val desc = if (isPlaying) {
-                "Media playback active (${mediaConfigs.size} stream${if (mediaConfigs.size > 1) "s" else ""})"
+                "Medienwiedergabe läuft (Kanäle: ${mediaConfigs.size})"
             } else {
-                "No media playing"
+                "Keine Medienwiedergabe"
             }
 
             return MediaPlaybackStatus(
@@ -211,7 +211,7 @@ class MediaPlaybackDetector(
         }
 
         _isMediaPlaying.value = false
-        _playbackStatus.value = MediaPlaybackStatus(isMediaPlaying = false, description = "Monitoring stopped")
+        _playbackStatus.value = MediaPlaybackStatus(isMediaPlaying = false, description = "Überwachung beendet")
     }
 }
 

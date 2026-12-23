@@ -46,7 +46,7 @@ class MediaPlaybackDetectorTest {
         // 2. Podcast paused / radio stopped / sleep timer expired (isMusicActive = false)
         val pausedStatus = MediaPlaybackDetector.evaluatePlaybackState(null, isMusicActive = false)
         assertFalse(pausedStatus.isMediaPlaying)
-        assertEquals("No media playing", pausedStatus.description)
+        assertEquals("Keine Medienwiedergabe", pausedStatus.description)
 
         // 3. Playback resumed (isMusicActive = true)
         val resumedStatus = MediaPlaybackDetector.evaluatePlaybackState(null, isMusicActive = true)

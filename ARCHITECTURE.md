@@ -4,6 +4,8 @@
 **Package:** `com.aistudio.snoredetector.afkwd`  
 **Target Platform:** Android 7.0 (API Level 24) through Android 15 / 16 (API Level 36)
 
+> Beschreibt die Fork-Basis. open-sleep hat die applicationId `io.github.openkebabbrot.opensleep` (der Code-Namespace ist unverändert) und zusätzlich Bewegungsmessung sowie die Tabelle `sleep_nights`.
+
 ---
 
 ## 1. System Context

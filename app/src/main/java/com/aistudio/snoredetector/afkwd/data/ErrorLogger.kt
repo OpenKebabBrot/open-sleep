@@ -68,14 +68,14 @@ object ErrorLogger {
         additionalDiagnostics: Map<String, String>?
     ): String {
         return buildString {
-            appendLine("=== System Diagnostics ===")
-            appendLine("Platform: Android API ${Build.VERSION.SDK_INT} (Android ${Build.VERSION.RELEASE})")
-            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("Architecture: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "Unknown"}")
+            appendLine("=== System ===")
+            appendLine("Plattform: Android API ${Build.VERSION.SDK_INT} (Android ${Build.VERSION.RELEASE})")
+            appendLine("Gerät: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Architektur: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "Unbekannt"}")
 
             if (!additionalDiagnostics.isNullOrEmpty()) {
                 appendLine()
-                appendLine("=== Operational Context ===")
+                appendLine("=== Zusammenhang ===")
                 additionalDiagnostics.forEach { (k, v) ->
                     appendLine("$k: $v")
                 }
@@ -83,14 +83,14 @@ object ErrorLogger {
 
             if (throwable != null) {
                 appendLine()
-                appendLine("=== Stack Trace ===")
-                appendLine("${throwable.javaClass.name}: ${throwable.message ?: "No message provided"}")
+                appendLine("=== Stacktrace ===")
+                appendLine("${throwable.javaClass.name}: ${throwable.message ?: "Keine Meldung"}")
                 try {
                     val sw = StringWriter()
                     throwable.printStackTrace(PrintWriter(sw))
                     appendLine(sw.toString().trimEnd())
                 } catch (_: Throwable) {
-                    appendLine("Failed to format full stack trace.")
+                    appendLine("Stacktrace konnte nicht formatiert werden.")
                 }
             }
         }.trim()
@@ -105,19 +105,19 @@ object ErrorLogger {
 
         return buildString {
             appendLine("=================================================================")
-            appendLine("              SNORE DETECTOR - SYSTEM ERROR LOG                  ")
+            appendLine("                  OPEN-SLEEP - FEHLERPROTOKOLL                   ")
             appendLine("=================================================================")
-            appendLine("Timestamp:     $formattedDate (${log.timestamp})")
-            appendLine("Component:     ${log.component}")
-            appendLine("Error Type:    ${log.errorType}")
-            appendLine("Message:       ${log.message}")
+            appendLine("Zeitpunkt:     $formattedDate (${log.timestamp})")
+            appendLine("Komponente:    ${log.component}")
+            appendLine("Fehlertyp:     ${log.errorType}")
+            appendLine("Meldung:       ${log.message}")
             appendLine("=================================================================")
             appendLine()
-            appendLine("DIAGNOSTIC & TECHNICAL DETAILS:")
+            appendLine("TECHNISCHE DETAILS:")
             appendLine(log.diagnosticDetails)
             appendLine()
             appendLine("=================================================================")
-            appendLine("Snore Detector — 100% Offline, Privacy-First, FOSS Software")
+            appendLine("open-sleep – offline, lokal, Open Source")
             appendLine("=================================================================")
         }
     }

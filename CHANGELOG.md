@@ -1,5 +1,16 @@
 # Changelog
 
+## open-sleep 0.1.0
+
+- Nächte sind eigene Sitzungen mit eigener Kurve; Zeit dazwischen und Messlücken zählen nicht als Schlaf.
+- Anzeige wach / ruhig / unruhig statt REM, Leicht und Tief, geschätzt nur aus Bewegung. Schwellen sind vorläufig.
+- Schnarch-Clips werden nach 14 Tagen automatisch gelöscht (einstellbar), außer sie sind mit „Behalten“ markiert.
+- Letzter Messwert, letztes Schnarch-Ereignis und Nachtende werden beim Stoppen gespeichert.
+- Cloud-Backup und Gerätetransfer der App-Daten sind abgeschaltet.
+- Neuer Name, neue App-ID, neues Icon und deutsche Oberfläche.
+
+Die folgenden Einträge gehören zum Original FOSS Snore Detector.
+
 ## 1.1.1
 
 ### Fixes

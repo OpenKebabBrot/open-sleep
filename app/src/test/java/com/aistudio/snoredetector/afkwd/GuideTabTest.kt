@@ -29,7 +29,7 @@ class GuideTabTest {
 
         // Verify Guide Tab root and hero header are present
         composeTestRule.onNodeWithTag("guide_tab").assertIsDisplayed()
-        composeTestRule.onNodeWithText("How to use Snore Detector").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Getting started").assertIsDisplayed()
+        composeTestRule.onNodeWithText("So funktioniert open-sleep").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Erste Schritte").assertIsDisplayed()
     }
 }

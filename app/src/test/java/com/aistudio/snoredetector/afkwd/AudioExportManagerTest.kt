@@ -14,7 +14,7 @@ class AudioExportManagerTest {
     fun testAudioFileNameGeneration() {
         val timestamp = 1771372800000L // Specific epoch millis
         val fileName = AudioExportManager.formatAudioFileName(timestamp, eventId = 42)
-        assertTrue(fileName.startsWith("SnoreDetector_"))
+        assertTrue(fileName.startsWith("open-sleep_"))
         assertTrue(fileName.endsWith(".wav"))
     }
 

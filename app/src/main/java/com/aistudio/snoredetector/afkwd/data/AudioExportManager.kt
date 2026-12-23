@@ -36,17 +36,17 @@ object AudioExportManager {
 
     /**
      * Generates a deterministic, filesystem-safe filename for an audio event.
-     * Example: SnoreDetector_2026-08-18_23-41-12.wav
+     * Example: open-sleep_2026-08-18_23-41-12.wav
      */
     fun formatAudioFileName(timestamp: Long, eventId: Int? = null, suffixIndex: Int = 0): String {
         val sdf = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US)
         val formattedDate = sdf.format(Date(timestamp))
         return if (suffixIndex > 0) {
-            "SnoreDetector_${formattedDate}_${suffixIndex}.wav"
+            "open-sleep_${formattedDate}_${suffixIndex}.wav"
         } else if (eventId != null) {
-            "SnoreDetector_${formattedDate}.wav"
+            "open-sleep_${formattedDate}.wav"
         } else {
-            "SnoreDetector_${formattedDate}.wav"
+            "open-sleep_${formattedDate}.wav"
         }
     }
 
@@ -93,14 +93,14 @@ object AudioExportManager {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "audio/wav"
                 putExtra(Intent.EXTRA_STREAM, contentUri)
-                putExtra(Intent.EXTRA_SUBJECT, "Snore Recording - ${formatAudioFileName(event.timestamp, event.id)}")
+                putExtra(Intent.EXTRA_SUBJECT, "Schnarch-Aufnahme – ${formatAudioFileName(event.timestamp, event.id)}")
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Recorded with Snore Detector on ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(event.timestamp))} (${String.format(Locale.US, "%.1f", event.durationSeconds)}s, peak ${event.maxDb.toInt()} dB)."
+                    "Aufgenommen mit open-sleep am ${SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.GERMANY).format(Date(event.timestamp))} (${String.format(Locale.GERMANY, "%.1f", event.durationSeconds)} s, ${event.maxDb.toInt()} dB)."
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            Intent.createChooser(shareIntent, "Share Snore Audio Recording")
+            Intent.createChooser(shareIntent, "Schnarch-Aufnahme teilen")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to create share audio intent", e)
             null
@@ -163,13 +163,13 @@ object AudioExportManager {
 
         try {
             val outputStream: OutputStream = context.contentResolver.openOutputStream(destinationUri)
-                ?: return ExportSummary(false, 0, 0, total, "Cannot open output destination")
+                ?: return ExportSummary(false, 0, 0, total, "Zieldatei konnte nicht geöffnet werden")
 
             ZipOutputStream(outputStream).use { zipOut ->
                 // 1. Optionally write CSV index file at the root of the ZIP
                 if (includeCsv) {
                     val csvContent = generateCsvContent(events)
-                    val csvEntry = ZipEntry("snoring_events.csv")
+                    val csvEntry = ZipEntry("schnarch_ereignisse.csv")
                     zipOut.putNextEntry(csvEntry)
                     zipOut.write(csvContent.toByteArray(Charsets.UTF_8))
                     zipOut.closeEntry()
@@ -224,7 +224,7 @@ object AudioExportManager {
                 exportedAudioCount = exportedAudio,
                 missingAudioCount = missingAudio,
                 totalEventsCount = total,
-                errorMessage = e.localizedMessage ?: "Unknown export error"
+                errorMessage = e.localizedMessage ?: "Unbekannter Exportfehler"
             )
         }
     }

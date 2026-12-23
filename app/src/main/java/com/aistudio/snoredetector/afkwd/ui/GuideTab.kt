@@ -60,12 +60,12 @@ fun GuideTab() {
     val coroutineScope = rememberCoroutineScope()
 
     val categories = listOf(
-        "All Sections",
-        "1-3 Setup & Metrics",
-        "4 Troubleshooting",
-        "5-6 Lifestyle & Habits",
-        "7-8 Medical & Scope",
-        "9 Privacy & FOSS"
+        "Alles",
+        "1–3 Start und Messwerte",
+        "4 Fehlersuche",
+        "5–6 Gewohnheiten",
+        "7–8 Medizin und Grenzen",
+        "9 Datenschutz und Lizenz"
     )
 
     LazyColumn(
@@ -105,13 +105,13 @@ fun GuideTab() {
                         }
                         Column {
                             Text(
-                                text = "How to use Snore Detector",
+                                text = "So funktioniert open-sleep",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = "User Guide & Information Reference",
+                                text = "Anleitung und Hintergrund",
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
@@ -120,7 +120,7 @@ fun GuideTab() {
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Snore Detector listens to the sound around your bed and detects acoustic events that resemble snoring. It processes the audio locally on your phone and records detected events, their timing, duration and acoustic characteristics.",
+                        text = "open-sleep misst nachts Bewegungen über den Beschleunigungssensor und erkennt über das Mikrofon Geräusche, die nach Schnarchen klingen. Alles wird auf dem Handy ausgewertet und bleibt dort.",
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -143,7 +143,7 @@ fun GuideTab() {
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "The app is intended for personal self-monitoring, not for diagnosing medical conditions.",
+                                text = "Die App dient der eigenen Beobachtung, nicht der Diagnose von Krankheiten.",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -184,35 +184,35 @@ fun GuideTab() {
             item(key = "guide_section_1") {
                 GuideSectionCard(
                     sectionNumber = "1",
-                    title = "Getting started",
+                    title = "Erste Schritte",
                     defaultExpanded = false
                 ) {
                     Text(
-                        text = "For the best results:",
+                        text = "Für gute Ergebnisse:",
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    BulletPoint("Place your phone near the bed, with the microphone unobstructed and pointing roughly toward your head.")
-                    BulletPoint("Keep the phone in a similar position on different nights.")
-                    BulletPoint("Connect it to power if necessary.")
-                    BulletPoint("Minimize background noise where practical.")
-                    BulletPoint("Start detection before going to sleep.")
+                    BulletPoint("Lege das Handy neben dich ins Bett, das Mikrofon frei und ungefähr in Richtung Kopf.")
+                    BulletPoint("Lege es jede Nacht möglichst an dieselbe Stelle.")
+                    BulletPoint("Schließe es bei Bedarf an den Strom an und decke es beim Laden nicht zu.")
+                    BulletPoint("Vermeide Hintergrundgeräusche, soweit es geht.")
+                    BulletPoint("Tippe vor dem Einschlafen auf „Schlafen gehen“.")
                     
                     Spacer(modifier = Modifier.height(10.dp))
                     HighlightBox(
-                        text = "You do not need to place the phone directly under your pillow. Covering the microphone can interfere with recording.\n\nFor meaningful comparisons, use the same phone and approximately the same setup whenever possible."
+                        text = "Lege das Handy nicht unter das Kopfkissen: Das verdeckt das Mikrofon, und das Handy kann warm werden.\n\nVergleichen lassen sich Nächte nur, wenn das Handy ähnlich liegt."
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "External Microphones & Audio Devices:",
+                        text = "Externe Mikrofone:",
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "If you use a device with a built-in microphone, select it under Settings → Audio Input Source. Snore Detector captures audio from the selected device's microphone while allowing simultaneous Bluetooth or wired media playback (such as bedtime audiobooks, podcasts, or music) and use of the device's hardware buttons.",
+                        text = "Ein anderes Mikrofon wählst du unter Einstellungen → Allgemein → Mikrofon. Hörbücher, Podcasts oder Musik laufen dabei weiter, auch die Tasten am Kopfhörer funktionieren.",
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -224,35 +224,35 @@ fun GuideTab() {
             item(key = "guide_section_2") {
                 GuideSectionCard(
                     sectionNumber = "2",
-                    title = "Record a night",
+                    title = "Eine Nacht aufzeichnen",
                     defaultExpanded = false
                 ) {
                     Text(
-                        text = "Let Snore Detector run overnight without moving the phone.\n\nIn the morning, review:",
+                        text = "Lass die App über Nacht laufen. Tippe morgens auf „Aufgewacht“, in der App oder in der Benachrichtigung. Nach 12 Stunden endet die Aufzeichnung von selbst.\n\nDanach siehst du:",
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    BulletPoint("Detected snoring events")
-                    BulletPoint("Time and duration of events")
-                    BulletPoint("Peak acoustic level (dB)")
-                    BulletPoint("Low-frequency ratio & frequency energy")
-                    BulletPoint("Optional audio clips")
+                    BulletPoint("Wann du vermutlich wach, ruhig oder unruhig warst")
+                    BulletPoint("Schnarch-Ereignisse mit Zeit und Dauer")
+                    BulletPoint("Lautstärke (dB)")
+                    BulletPoint("Tiefton-Anteil und Frequenzenergie")
+                    BulletPoint("Kurze Aufnahmen, wenn eingeschaltet")
 
                     Spacer(modifier = Modifier.height(10.dp))
                     HighlightBox(
-                        text = "A single night can be misleading. For personal tracking, it is more useful to compare several nights and look for recurring patterns.\n\nYou may also note factors such as sleep position, alcohol consumption, congestion, meal timing or unusual fatigue. This can help you identify personal patterns."
+                        text = "Eine einzelne Nacht sagt wenig. Aussagekräftiger sind Muster über mehrere Nächte.\n\nNotiere dir auch Schlafposition, Alkohol, verstopfte Nase, spätes Essen oder ungewöhnliche Müdigkeit.\n\nSchnarch-Clips werden nach 14 Tagen automatisch gelöscht (einstellbar). Mit „Behalten“ am Clip verhinderst du das."
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Real-Time Snoring Alerts:",
+                        text = "Hinweis bei Schnarchen:",
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "If enabled in Settings, the app generates a high-priority Android notification immediately when a snoring incident is confirmed. This provides an instant alert on your device and can optionally be used with compatible notification or companion devices to provide additional alerts.",
+                        text = "Wenn eingeschaltet, zeigt die App sofort eine Benachrichtigung, sobald Schnarchen erkannt wurde. Verbundene Uhren oder Armbänder können sie weitergeben.",
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -264,11 +264,11 @@ fun GuideTab() {
             item(key = "guide_section_3") {
                 GuideSectionCard(
                     sectionNumber = "3",
-                    title = "Understanding the results",
+                    title = "Ergebnisse verstehen",
                     defaultExpanded = false
                 ) {
                     Text(
-                        text = "Snore Detector identifies sounds that match characteristics of snoring. Its measurements are acoustic measurements, not clinical measurements of sleep or breathing.",
+                        text = "Wach, ruhig und unruhig sind eine grobe Schätzung aus der Bewegung. Wer ruhig wach liegt, zählt als schlafend. Die Schwellen sind vorläufig. Schnarchen hat darauf keinen Einfluss.\n\nDie Geräuschwerte beschreiben nur den Schall. Sie sind keine medizinische Messung von Schlaf oder Atmung.",
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp,
                         lineHeight = 19.sp
@@ -276,24 +276,24 @@ fun GuideTab() {
                     Spacer(modifier = Modifier.height(12.dp))
 
                     MetricExplanationItem(
-                        title = "Sound Volume (Decibels dB) — Mandatory Criterion",
-                        description = "Shows how strong the recorded audio signal was in decibels (dB) calculated from RMS power. This amplitude criterion is always active and mandatory for detection. Adjust the detection threshold to match your room’s acoustics and the level of background noise picked up by the microphone."
+                        title = "Lautstärke (dB), immer aktiv",
+                        description = "Stärke des aufgenommenen Signals in relativen Dezibel. Passe die Schwelle an dein Zimmer und die Hintergrundgeräusche an."
                     )
                     MetricExplanationItem(
-                        title = "Zero-Crossing Rate (ZCR / Pitch)",
-                        description = "Describes how often the audio waveform crosses zero. Snoring is a low-pitched rumble with few zero-crossings, distinguishing it from higher-pitched sounds."
+                        title = "Nulldurchgangsrate (ZCR, Tonhöhe)",
+                        description = "Wie oft das Signal die Nulllinie kreuzt. Schnarchen ist tief und hat wenige Nulldurchgänge, höhere Geräusche haben mehr."
                     )
                     MetricExplanationItem(
-                        title = "Snoring Frequency Band Energy",
-                        description = "Measures acoustic energy concentrated in the 100 Hz – 1,000 Hz human snoring frequency band, filtering out flat background noise."
+                        title = "Energie im Schnarchband",
+                        description = "Energie zwischen 100 und 1000 Hz, wo Schnarchen liegt. Gleichmäßiges Rauschen wird so aussortiert."
                     )
                     MetricExplanationItem(
-                        title = "Low-Frequency Energy Ratio",
-                        description = "Compares energy below 500 Hz with total spectral energy. Deep airway snoring vibrations are concentrated in this low-frequency zone."
+                        title = "Tiefton-Anteil",
+                        description = "Anteil der Energie unter 500 Hz. Schnarchen liegt überwiegend in diesem Bereich."
                     )
                     MetricExplanationItem(
-                        title = "Event Duration",
-                        description = "The duration in seconds during which the sound continuously satisfied all active acoustic criteria."
+                        title = "Dauer",
+                        description = "So viele Sekunden erfüllte das Geräusch alle aktiven Filter ohne Unterbrechung."
                     )
                 }
             }
@@ -304,40 +304,40 @@ fun GuideTab() {
             item(key = "guide_section_4") {
                 GuideSectionCard(
                     sectionNumber = "4",
-                    title = "No snoring detected?",
+                    title = "Kein Schnarchen erkannt?",
                     defaultExpanded = false
                 ) {
                     Text(
-                        text = "\"No detection\" does not necessarily mean that you did not snore.\n\nPossible reasons include:",
+                        text = "Das heißt nicht unbedingt, dass du nicht geschnarcht hast.\n\nMögliche Gründe:",
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    BulletPoint("You did not snore that night")
-                    BulletPoint("The phone was too far away")
-                    BulletPoint("The microphone was obstructed")
-                    BulletPoint("The selected audio input device was disconnected or unselected")
-                    BulletPoint("Background noise affected detection")
-                    BulletPoint("The detection threshold was too high")
-                    BulletPoint("The selected algorithms were not suitable for the recording")
-                    BulletPoint("Your phone's microphone or audio processing differs from other devices")
+                    BulletPoint("Du hast in dieser Nacht nicht geschnarcht")
+                    BulletPoint("Das Handy lag zu weit weg")
+                    BulletPoint("Das Mikrofon war verdeckt")
+                    BulletPoint("Das gewählte Mikrofon war nicht verbunden")
+                    BulletPoint("Hintergrundgeräusche haben gestört")
+                    BulletPoint("Die Schwelle war zu hoch")
+                    BulletPoint("Die eingeschalteten Filter passten nicht")
+                    BulletPoint("Mikrofon oder Tonverarbeitung deines Handys arbeiten anders")
 
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Before changing parameters, check the phone placement and microphone.\n\nIf detection appears too insensitive, try:",
+                        text = "Prüfe zuerst Lage und Mikrofon des Handys.\n\nWird zu wenig erkannt, versuche Folgendes:",
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    BulletPoint("Move the phone somewhat closer.")
-                    BulletPoint("Make sure the microphone is unobstructed.")
-                    BulletPoint("Adjust the relevant sensitivity/threshold gradually.")
-                    BulletPoint("Change one parameter at a time.")
-                    BulletPoint("Compare several nights.")
+                    BulletPoint("Handy etwas näher legen.")
+                    BulletPoint("Mikrofon freihalten.")
+                    BulletPoint("Schwelle schrittweise anpassen.")
+                    BulletPoint("Immer nur einen Wert ändern.")
+                    BulletPoint("Mehrere Nächte vergleichen.")
 
                     Spacer(modifier = Modifier.height(8.dp))
                     HighlightBox(
-                        text = "⚠️ Lowering a threshold can increase sensitivity, but it can also increase false detections."
+                        text = "⚠️ Eine niedrigere Schwelle erkennt mehr, führt aber auch zu mehr Fehlalarmen."
                     )
                 }
             }
@@ -348,37 +348,37 @@ fun GuideTab() {
             item(key = "guide_section_5") {
                 GuideSectionCard(
                     sectionNumber = "5",
-                    title = "What can help with snoring?",
+                    title = "Was kann gegen Schnarchen helfen?",
                     defaultExpanded = false,
-                    badgeText = "Evidence-Based Lifestyle Factors",
+                    badgeText = "Mit Belegen",
                     badgeColor = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "Some factors are associated with snoring and sleep-disordered breathing. Depending on the individual situation, you may consider:",
+                        text = "Einige Faktoren hängen mit Schnarchen und schlafbezogenen Atemstörungen zusammen. Je nach Situation kannst du Folgendes probieren:",
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
                     MetricExplanationItem(
-                        title = "Sleeping position",
-                        description = "If you notice more snoring while sleeping on your back, try sleeping on your side or using an appropriate positional strategy. Positional therapy and head-of-bed elevation have some evidence for reducing snoring in certain people, although the effect varies between individuals."
+                        title = "Schlafposition",
+                        description = "Schnarchst du auf dem Rücken mehr, probiere die Seitenlage. Lagetherapie und ein erhöhtes Kopfende helfen manchen Menschen, die Wirkung ist aber unterschiedlich."
                     )
                     MetricExplanationItem(
-                        title = "Alcohol",
-                        description = "Alcohol close to bedtime can worsen snoring and sleep-disordered breathing in some people. Avoiding alcohol near bedtime may therefore be worth trying."
+                        title = "Alkohol",
+                        description = "Alkohol kurz vor dem Schlafen kann Schnarchen und Atemstörungen verstärken. Es kann sich lohnen, abends darauf zu verzichten."
                     )
                     MetricExplanationItem(
-                        title = "Healthy weight",
-                        description = "If you are overweight, healthy and sustainable weight management may improve sleep-disordered breathing. This does not mean that everyone who snores needs to lose weight."
+                        title = "Gesundes Gewicht",
+                        description = "Bei Übergewicht kann gesundes, dauerhaftes Abnehmen schlafbezogene Atemstörungen verbessern. Das heißt nicht, dass jeder abnehmen muss, der schnarcht."
                     )
                     MetricExplanationItem(
-                        title = "Physical activity",
-                        description = "Regular physical activity is beneficial for general health and is also part of lifestyle approaches used in managing sleep-disordered breathing."
+                        title = "Bewegung",
+                        description = "Regelmäßige Bewegung ist gut für die Gesundheit und gehört auch zur Behandlung schlafbezogener Atemstörungen."
                     )
                     MetricExplanationItem(
-                        title = "Nasal congestion",
-                        description = "A blocked nose can contribute to snoring in some people. If nasal congestion is persistent, consider discussing the cause and appropriate treatment with a healthcare professional."
+                        title = "Verstopfte Nase",
+                        description = "Eine verstopfte Nase kann zum Schnarchen beitragen. Hält sie an, sprich in der Arztpraxis über Ursache und Behandlung."
                     )
                 }
             }
@@ -387,13 +387,13 @@ fun GuideTab() {
             item(key = "guide_section_6") {
                 GuideSectionCard(
                     sectionNumber = "6",
-                    title = "Commonly suggested lifestyle ideas — evidence is limited or unclear",
+                    title = "Häufige Tipps mit wenig oder unklaren Belegen",
                     defaultExpanded = false,
-                    badgeText = "🟡 Evidence: Limited / Unclear",
+                    badgeText = "🟡 Belege: wenig oder unklar",
                     badgeColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
                 ) {
                     Text(
-                        text = "You may encounter many additional \"anti-snoring hacks\" online.\n\nSome are harmless lifestyle experiments, but there is not enough evidence to say that they reliably reduce snoring or prevent sleep apnea.\n\n🟡 The following are included as ideas people commonly try, not as medical recommendations.",
+                        text = "Im Internet gibt es viele weitere Tipps gegen Schnarchen.\n\nManche sind harmlos, aber es ist nicht ausreichend belegt, dass sie Schnarchen verlässlich verringern oder Schlafapnoe verhindern.\n\n🟡 Die folgenden Punkte werden oft ausprobiert. Sie sind keine medizinische Empfehlung.",
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp,
                         lineHeight = 19.sp
@@ -401,41 +401,41 @@ fun GuideTab() {
                     Spacer(modifier = Modifier.height(12.dp))
 
                     MetricExplanationItem(
-                        title = "Intermittent fasting",
-                        description = "Sometimes suggested because of its potential effects on weight and metabolic health. There is currently not enough evidence to recommend intermittent fasting specifically as a treatment for snoring."
+                        title = "Intervallfasten",
+                        description = "Wird wegen möglicher Wirkungen auf Gewicht und Stoffwechsel genannt. Als Behandlung gegen Schnarchen ist es nicht ausreichend belegt."
                     )
                     MetricExplanationItem(
-                        title = "Not eating shortly before sleep",
-                        description = "You may hear advice such as \"don't eat for three hours before bed.\" Avoiding large or late meals may work well for some people's sleep habits, but a universal 3-hour rule has not been established as a treatment for snoring. If you notice that late meals consistently coincide with more snoring, you can experiment with eating earlier."
+                        title = "Spätes Essen vermeiden",
+                        description = "Oft heißt es, man solle drei Stunden vor dem Schlafen nichts essen. Manchen hilft es, späte oder große Mahlzeiten zu meiden, eine feste Regel ist aber nicht belegt. Fällt dir ein Zusammenhang auf, probiere es aus."
                     )
                     MetricExplanationItem(
-                        title = "Low-carbohydrate diets",
-                        description = "Low-carb diets are sometimes promoted online for snoring and sleep apnea. There is not enough evidence to recommend a low-carbohydrate diet specifically as a treatment for snoring. Different healthy dietary approaches may be appropriate for different people."
+                        title = "Weniger Kohlenhydrate",
+                        description = "Low-Carb wird gegen Schnarchen und Schlafapnoe beworben. Die Belege reichen für eine Empfehlung nicht aus. Verschiedene gesunde Ernährungsweisen können passen."
                     )
                     MetricExplanationItem(
-                        title = "\"Anti-inflammatory\" diets",
-                        description = "Healthy dietary patterns can be beneficial for general health, but there is insufficient evidence to recommend a particular \"anti-inflammatory diet\" as a treatment for snoring."
+                        title = "„Entzündungshemmende“ Ernährung",
+                        description = "Gesunde Ernährung ist grundsätzlich gut. Dass eine bestimmte „entzündungshemmende“ Diät gegen Schnarchen hilft, ist nicht ausreichend belegt."
                     )
                     MetricExplanationItem(
-                        title = "Drinking more water",
-                        description = "Adequate hydration is important for general health, but simply drinking more water has not been established as a reliable treatment for snoring. Drink according to your normal hydration needs rather than deliberately drinking large amounts immediately before bed."
+                        title = "Mehr trinken",
+                        description = "Genug zu trinken ist wichtig, als Mittel gegen Schnarchen aber nicht belegt. Trinke nach Bedarf und nicht absichtlich viel direkt vor dem Schlafen."
                     )
                     MetricExplanationItem(
-                        title = "Natural materials in the bedroom",
-                        description = "You may encounter claims that replacing synthetic furniture, curtains, mattresses or bedding with \"natural\" materials reduces snoring. There is no established evidence that natural materials themselves reduce snoring. If you have a known allergy, sensitivity, dust exposure or mold problem, addressing that specific environmental issue may nevertheless be worthwhile."
+                        title = "Natürliche Materialien im Schlafzimmer",
+                        description = "Dass „natürliche“ Möbel, Vorhänge, Matratzen oder Bettwäsche Schnarchen verringern, ist nicht belegt. Bei Allergie, Staub oder Schimmel lohnt es sich trotzdem, genau dieses Problem anzugehen."
                     )
                     MetricExplanationItem(
-                        title = "Air purifiers and bedroom air",
-                        description = "A comfortable, clean and well-ventilated bedroom can be beneficial for general sleep comfort. However, there is insufficient evidence to claim that an air purifier or a particular type of indoor-air treatment reliably reduces snoring."
+                        title = "Luftreiniger und Raumluft",
+                        description = "Ein sauberes, gut gelüftetes Schlafzimmer ist angenehm. Dass Luftreiniger Schnarchen verlässlich verringern, ist nicht ausreichend belegt."
                     )
                     MetricExplanationItem(
-                        title = "Stretching and throat exercises",
-                        description = "Various tongue, throat, jaw, neck and breathing exercises are promoted online. Some specific exercise-based approaches have been studied, but evidence is not strong enough to present generic exercises as a reliable treatment for snoring."
+                        title = "Dehn- und Rachenübungen",
+                        description = "Im Internet werden viele Übungen für Zunge, Rachen, Kiefer, Nacken und Atmung beworben. Einzelne wurden untersucht, für allgemeine Übungen reichen die Belege aber nicht aus."
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
                     HighlightBox(
-                        text = "Try one change at a time:\n• Change one thing at a time\n• Keep your phone in approximately the same position\n• Compare several nights\n• Avoid conclusions based on a single night\n\nA reduction in detected snoring is an observation, not proof that the intervention is medically effective. And \"unproven\" does not necessarily mean \"harmful\" — it means that reliable evidence is currently insufficient."
+                        text = "So probierst du etwas aus:\n• Immer nur eine Sache ändern\n• Handy an dieselbe Stelle legen\n• Mehrere Nächte vergleichen\n• Nicht aus einer einzelnen Nacht schließen\n\nWeniger erkanntes Schnarchen ist eine Beobachtung, kein Beweis für eine medizinische Wirkung. „Nicht belegt“ heißt auch nicht „schädlich“, sondern nur, dass verlässliche Belege fehlen."
                     )
                 }
             }
@@ -446,34 +446,34 @@ fun GuideTab() {
             item(key = "guide_section_7") {
                 GuideSectionCard(
                     sectionNumber = "7",
-                    title = "When should I talk to a doctor?",
+                    title = "Wann sollte ich ärztlichen Rat holen?",
                     defaultExpanded = false,
-                    badgeText = "Important Medical Guidance",
+                    badgeText = "Wichtig",
                     badgeColor = MaterialTheme.colorScheme.errorContainer
                 ) {
                     Text(
-                        text = "Loudness alone does not determine whether snoring is medically significant.\n\nSome people with relatively quiet snoring have sleep apnea, while others who snore loudly do not.",
+                        text = "Die Lautstärke allein sagt nicht, ob Schnarchen medizinisch wichtig ist.\n\nManche Menschen schnarchen leise und haben Schlafapnoe, andere schnarchen laut und haben keine.",
                         color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Consider discussing your symptoms with a healthcare professional if snoring is accompanied by:",
+                        text = "Sprich mit einer Ärztin oder einem Arzt, wenn zum Schnarchen Folgendes dazukommt:",
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.error
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    BulletPoint("Witnessed pauses in breathing")
-                    BulletPoint("Choking or gasping during sleep")
-                    BulletPoint("Excessive daytime sleepiness")
-                    BulletPoint("Morning headaches")
-                    BulletPoint("High blood pressure")
-                    BulletPoint("Persistent or severe snoring")
-                    BulletPoint("Unexplained fatigue or concentration problems")
+                    BulletPoint("Beobachtete Atempausen")
+                    BulletPoint("Würgen oder Luftschnappen im Schlaf")
+                    BulletPoint("Starke Müdigkeit am Tag")
+                    BulletPoint("Kopfschmerzen am Morgen")
+                    BulletPoint("Bluthochdruck")
+                    BulletPoint("Anhaltendes oder starkes Schnarchen")
+                    BulletPoint("Unerklärliche Erschöpfung oder Konzentrationsprobleme")
 
                     Spacer(modifier = Modifier.height(12.dp))
                     HighlightBox(
-                        text = "A healthcare professional may recommend an appropriate sleep evaluation.\n\nImportantly, an improvement in your Snore Detector recordings does not rule out sleep apnea, and continued snoring does not prove that you have it.\n\nIf obstructive sleep apnea is diagnosed, treatment should be discussed with a healthcare professional. Depending on the individual situation, treatment may include positive airway pressure (PAP/CPAP), among other options."
+                        text = "In der Praxis kann eine passende Schlafuntersuchung empfohlen werden.\n\nWichtig: Bessere Werte in open-sleep schließen eine Schlafapnoe nicht aus, und weiteres Schnarchen beweist keine.\n\nWird eine obstruktive Schlafapnoe festgestellt, besprich die Behandlung ärztlich. Je nach Situation kommt zum Beispiel eine Überdrucktherapie (PAP/CPAP) infrage."
                     )
                 }
             }
@@ -482,11 +482,11 @@ fun GuideTab() {
             item(key = "guide_section_8") {
                 GuideSectionCard(
                     sectionNumber = "8",
-                    title = "What Snore Detector can and cannot tell you",
+                    title = "Was open-sleep kann und was nicht",
                     defaultExpanded = false
                 ) {
                     Text(
-                        text = "The app analyzes sound, not your complete sleep physiology.",
+                        text = "Die App wertet Geräusche und Bewegung aus, nicht deinen gesamten Schlaf.",
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -508,20 +508,20 @@ fun GuideTab() {
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Snore Detector can help you:",
+                                    text = "open-sleep hilft dir:",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            BulletPoint("Detect sounds resembling snoring")
-                            BulletPoint("Observe patterns across multiple nights")
-                            BulletPoint("Identify possible environmental influences")
-                            BulletPoint("Compare recordings before and after personal changes")
-                            BulletPoint("Listen to selected audio clips")
-                            BulletPoint("Keep a local history")
-                            BulletPoint("Export your data for personal analysis or discussion with a healthcare professional")
+                            BulletPoint("Schlafdauer und unruhige Zeiten grob zu schätzen")
+                            BulletPoint("Muster über mehrere Nächte zu sehen")
+                            BulletPoint("Schnarchen und mögliche Einflüsse zu erkennen")
+                            BulletPoint("Nächte vor und nach einer Änderung zu vergleichen")
+                            BulletPoint("Schnarch-Clips anzuhören")
+                            BulletPoint("Einen Verlauf nur auf dem Handy zu führen")
+                            BulletPoint("Schnarch-Daten für dich oder ein Arztgespräch zu exportieren")
                         }
                     }
 
@@ -543,21 +543,21 @@ fun GuideTab() {
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Snore Detector cannot determine:",
+                                    text = "open-sleep kann nicht feststellen:",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            BulletPoint("Whether you have sleep apnea")
-                            BulletPoint("Your apnea-hypopnea index (AHI)")
-                            BulletPoint("Your blood oxygen level")
-                            BulletPoint("Whether breathing actually stopped")
-                            BulletPoint("Your sleep stages")
-                            BulletPoint("Respiratory effort")
-                            BulletPoint("The medical severity of snoring")
-                            BulletPoint("Which treatment is appropriate for you")
+                            BulletPoint("Ob du Schlafapnoe hast")
+                            BulletPoint("Deinen Apnoe-Hypopnoe-Index (AHI)")
+                            BulletPoint("Deine Sauerstoffsättigung")
+                            BulletPoint("Ob die Atmung wirklich ausgesetzt hat")
+                            BulletPoint("Echte Schlafphasen")
+                            BulletPoint("Deine Atemanstrengung")
+                            BulletPoint("Wie schwer Schnarchen medizinisch ist")
+                            BulletPoint("Welche Behandlung zu dir passt")
                         }
                     }
                 }
@@ -569,13 +569,13 @@ fun GuideTab() {
             item(key = "guide_section_9") {
                 GuideSectionCard(
                     sectionNumber = "9",
-                    title = "Privacy & FOSS",
+                    title = "Datenschutz und Lizenz",
                     defaultExpanded = false,
-                    badgeText = "100% On-Device & FOSS",
+                    badgeText = "Nur auf dem Gerät, Open Source",
                     badgeColor = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "Snore Detector is designed around local, user-controlled data.\n\nAudio processing and event detection take place on your device. Your recordings and detection history do not need to be uploaded to a server.\n\nYou can review your history locally and export your detection data when you choose.\n\nThe application is free and open source, allowing users to inspect and contribute to the software.\n\nLike other consumer self-monitoring tools, Snore Detector provides information rather than a medical diagnosis.",
+                        text = "Geräusche und Bewegung werden nur auf deinem Handy ausgewertet. Die App hat keine Internet-Berechtigung, und Android-Backup und Gerätetransfer sind für ihre Daten abgeschaltet.\n\nSchnarch-Daten verlassen das Handy nur, wenn du sie selbst exportierst oder teilst.\n\nopen-sleep ist ein geänderter Fork von FOSS Snore Detector (Copyright 2026 elgrande73) und steht wie das Original unter der Apache-Lizenz 2.0:\ngithub.com/elgrande73/FOSS-snore-detector-android-app",
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -594,7 +594,7 @@ fun GuideTab() {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Snore Detector",
+                                text = "open-sleep",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -626,12 +626,12 @@ fun GuideTab() {
                     ) {
                         Icon(
                             imageVector = Icons.Default.Warning,
-                            contentDescription = "Medical Disclaimer",
+                            contentDescription = "Medizinischer Hinweis",
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            text = "Important Medical Disclaimer",
+                            text = "Wichtiger medizinischer Hinweis",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.error
@@ -639,7 +639,7 @@ fun GuideTab() {
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Snore Detector is a self-monitoring and information tool. It is not a medical diagnostic device and cannot diagnose or rule out sleep apnea or other medical conditions.\n\nIf you are concerned about your breathing during sleep or have symptoms such as pauses in breathing, gasping/choking, excessive daytime sleepiness, morning headaches or high blood pressure, please discuss them with a qualified healthcare professional.",
+                        text = "open-sleep dient der Selbstbeobachtung. Es ist kein Medizinprodukt und kann Schlafapnoe oder andere Krankheiten weder feststellen noch ausschließen.\n\nMachst du dir Sorgen um deine Atmung im Schlaf oder hast du Beschwerden wie Atempausen, Luftschnappen, starke Müdigkeit am Tag, Kopfschmerzen am Morgen oder Bluthochdruck, sprich bitte mit einer Ärztin oder einem Arzt.",
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                         color = MaterialTheme.colorScheme.onErrorContainer
@@ -723,7 +723,7 @@ fun GuideSectionCard(
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    contentDescription = if (expanded) "Zuklappen" else "Aufklappen",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

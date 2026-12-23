@@ -2,7 +2,7 @@
 
 Lokaler Schlaf-Tracker für Android, ohne Cloud und Konto. In Entwicklung, noch nicht auf dem Gerät getestet. Pläne: [ROADMAP.md](ROADMAP.md).
 
-Geänderter Fork von [FOSS Snore Detector](https://github.com/elgrande73/FOSS-snore-detector-android-app) von elgrande73 (Apache-2.0). Neu sind Bewegungsmessung, Schlafkurve und Audio-Aufbewahrung. Darunter folgt die README des Originals.
+Geänderter Fork von [FOSS Snore Detector](https://github.com/elgrande73/FOSS-snore-detector-android-app) von elgrande73 (Apache-2.0). Neu sind Bewegungsmessung, einzelne Nächte mit der Schätzung wach / ruhig / unruhig, automatisches Löschen alter Schnarch-Clips und die deutsche Oberfläche. Darunter folgt die README des Originals.
 
 ---
 
