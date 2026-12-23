@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,6 +21,25 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Robolectric-Cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-sdk34-v1-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Robolectric-SDK vorab laden
+        run: |
+          BASE_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7"
+          BASE_URL="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7"
+          ART="android-all-instrumented-14-robolectric-10818077-i7"
+          EXPECTED_SHA512="7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455"
+          if [ ! -f "$BASE_DIR/$ART.jar" ]; then
+            mkdir -p "$BASE_DIR"
+            for ext in pom pom.sha512 jar jar.sha512; do
+              curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 \
+                -o "$BASE_DIR/$ART.$ext" "$BASE_URL/$ART.$ext"
+            done
+          fi
+          echo "$EXPECTED_SHA512  $BASE_DIR/$ART.jar" | sha512sum -c -
       - name: Version aus Tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: echo "VERSION_ARGS=-PversionName=${GITHUB_REF_NAME#v} -PversionCode=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
