@@ -1,10 +1,18 @@
 # open-sleep – Roadmap
 
-Stand: 2026-12-23. **Entwurf**, die Reihenfolge wird nach dem Grillen festgezogen.
+Stand: 2026-12-23. **Entwurf**, Grill-Runde 1 ist eingearbeitet.
 
 Ziel: ein Schlaf-Tracker wie Sleep Cycle, aber kostenlos und lokal: ohne Konto, ohne Cloud, ohne Telemetrie. Plattform: Android (Pixel 9 Pro). Basis: Fork von [FOSS Snore Detector](https://github.com/elgrande73/FOSS-snore-detector-android-app) (Apache-2.0).
 
 Aufwand: **S** = kleine Änderung, **M** = mehrere Dateien, **L** = eigenes Teilprojekt.
+
+## Entschieden (2026-12-23)
+
+- Hauptzweck: verlässlich zeigen, wann und wie lange geschlafen wurde. Der Wecker kommt möglichst früh.
+- Anzeige: wach / ruhig / unruhig. Echte Phasen erst, falls später genauere Hardware dazukommt; die Messquelle soll dafür austauschbar bleiben.
+- Das Handy liegt nachts neben dem Körper im Bett.
+- „Schläft seit X“ für Automationen ist ein festes Ziel, sobald die Erkennung stimmt.
+- Die App ist zunächst für den Eigengebrauch. Das Repo ist öffentlich, damit Updates per Obtainium kommen.
 
 ## Stand heute
 
@@ -23,7 +31,7 @@ Aufwand: **S** = kleine Änderung, **M** = mehrere Dateien, **L** = eigenes Teil
 |---|---|---|---|
 | 1.1 | Android-Cloud-Backup abschalten | `allowBackup` ist an, ohne Ausschlüsse: Schlafdaten können im Google-Backup landen | S |
 | 1.2 | Nächte als eigene Sitzungen speichern | Alle Nächte laufen in eine Kurve; die Zeit dazwischen kann als Schlaf zählen | M |
-| 1.3 | „REM“ entfernen | Der Code nennt Phasen REM, sobald in der Nähe geschnarcht wurde. Das ist nicht haltbar | S |
+| 1.3 | Anzeige auf wach / ruhig / unruhig umstellen, „REM“ entfernen | Der Code nennt Phasen REM, sobald in der Nähe geschnarcht wurde. Das ist nicht haltbar | S |
 | 1.4 | Alte Audios automatisch löschen | Die 7-Tage-Frist greift nur per Knopf, und Ereignis-Clips sind standardmäßig ausgenommen | S |
 | 1.5 | Letzten Messwert beim Stoppen sichern | Er kann beim Beenden des Dienstes verloren gehen | S |
 | 1.6 | Name, App-ID und Icon auf open-sleep umstellen | Vor der ersten Installation, weil eine spätere neue App-ID als andere App gilt | M |
@@ -31,30 +39,46 @@ Aufwand: **S** = kleine Änderung, **M** = mehrere Dateien, **L** = eigenes Teil
 
 **Fertig, wenn:** drei echte Nächte auf dem Pixel ohne Abbruch durchlaufen, jede Nacht einzeln erscheint und Akkuverbrauch sowie Datenlücken notiert sind.
 
-## Phase 2 – Messung prüfen (v0.2)
+## Phase 2 – Wecker (v0.2)
 
 | # | Aufgabe | Aufwand |
 |---|---|---|
-| 2.1 | Handy auf Matratze und Nachttisch vergleichen: Kommt Bewegung überhaupt an? | S |
-| 2.2 | Morgens kurz eintragen: eingeschlafen, aufgewacht, Gefühl (Vergleichswert) | M |
-| 2.3 | Schwellen für wach/schlafend an diesen Nächten einstellen | M |
+| 2.1 | Wecker zur festen Zeit, der auch klingelt, wenn die Aufzeichnung abgebrochen ist | M |
+| 2.2 | Schlummern und Stoppen, auch bei gesperrtem Bildschirm; Wecker nach Neustart wiederherstellen | M |
+
+Das Weckfenster folgt nach der Messprüfung (4.4).
+
+**Fertig, wenn:** der Wecker auf dem Pixel auch bei gesperrtem Bildschirm, nach Neustart und ohne laufende Aufzeichnung klingelt.
+
+## Phase 3 – Messung prüfen (v0.3)
+
+| # | Aufgabe | Aufwand |
+|---|---|---|
+| 3.1 | Prüfen, ob Bewegung mit dem Handy neben dem Körper sauber ankommt | S |
+| 3.2 | Morgens kurz eintragen: eingeschlafen, aufgewacht, Gefühl (Vergleichswert) | M |
+| 3.3 | Schwellen für wach/schlafend an diesen Nächten einstellen | M |
 
 **Fertig, wenn:** Einschlaf- und Aufwachzeit nachvollziehbar zu den eigenen Angaben passen. Die Grenze dafür legen wir nach den ersten Nächten fest.
 
-## Phase 3 – Alltag (v0.3)
+## Phase 4 – Alltag (v0.4)
 
 | # | Aufgabe | Aufwand |
 |---|---|---|
-| 3.1 | Morgenübersicht: Dauer, Unruhe, Schnarchen | M |
-| 3.2 | Verlauf über Wochen | M |
-| 3.3 | Oberfläche auf das Nötige reduzieren | M |
-| 3.4 | Wecker, optional mit Weckfenster; ein fester Spätalarm klingelt immer | L |
+| 4.1 | Morgenübersicht: Dauer, Unruhe, Schnarchen | M |
+| 4.2 | Verlauf über Wochen | M |
+| 4.3 | Oberfläche auf das Nötige reduzieren | M |
+| 4.4 | Weckfenster: bei Unruhe früher wecken, der feste Alarm klingelt immer | M |
+
+## Phase 5 – Automationen im Schlaf (v0.5)
+
+Die App meldet „schläft seit X“ und „wach“ an den eigenen Server. Gesendet wird nur dieser Status, kein Audio und keine Rohdaten. Dafür braucht die App erstmals die Internet-Berechtigung. Voraussetzung ist eine verlässliche Erkennung aus Phase 3.
+
+**Fertig, wenn:** eine Test-Automation im Schlaf startet und beim Aufwachen stoppt.
 
 ## Später / offen
 
-- **„Schläft seit X“ an den eigenen Server** für den Nachtlauf: nur dieser Status, kein Audio, keine Rohdaten. Die App hat heute keine Internet-Berechtigung und bräuchte sie dafür. Erst sinnvoll, wenn die Erkennung nach Phase 2 stimmt.
 - **Echte Schlafphasen** brauchen einen Puls-Sensor. Kein Kauf ohne Freigabe.
-- **Veröffentlichung** (öffentliches Repo, F-Droid).
+- **F-Droid** und aktive Verbreitung.
 
 ## Nicht geplant
 
