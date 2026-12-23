@@ -1,6 +1,6 @@
 # open-sleep – Roadmap
 
-Stand: 2026-12-23. Phase 1 ist gebaut, der Test auf dem Pixel steht aus.
+Stand: 2026-12-23. Phase 1 ist als v0.1.0 veröffentlicht, der Test auf dem Pixel steht aus.
 
 Ziel: ein Schlaf-Tracker wie Sleep Cycle, aber kostenlos und lokal: ohne Konto, ohne Cloud, ohne Telemetrie. Plattform: Android (Pixel 9 Pro). Basis: Fork von [FOSS Snore Detector](https://github.com/elgrande73/FOSS-snore-detector-android-app) (Apache-2.0).
 
@@ -27,6 +27,24 @@ Aufwand: **S** = kleine Änderung, **M** = mehrere Dateien, **L** = eigenes Teil
 | Schlafkurve | Je Nacht wach / ruhig / unruhig, Schwellen noch nicht kalibriert |
 | Aufbewahrung | Clips werden nach 14 Tagen gelöscht, einzelne lassen sich behalten |
 | Auf dem Handy | **Noch nie getestet** |
+
+## Nächste Schritte
+
+Reihenfolge ab v0.1.0. Schritt 1 und 2 laufen nebeneinander.
+
+| Schritt | Was | Wer | Weiter, wenn |
+|---|---|---|---|
+| 1 | v0.1.0 installieren, 3 Minuten Kurztest, dann drei Testnächte | Cedrik | Nächte laufen ohne Abbruch durch |
+| 2 | CI stabilisieren: Robolectric-Dateien zwischenspeichern, der Download scheitert auf GitHub wiederholt | Agent | mehrere Läufe hintereinander sind grün |
+| 3 | v0.1.1: Fehler aus dem Kurztest und den Testnächten, dazu die offenen Review-Punkte aus Phase 1 | Agent | Update kommt über Obtainium an |
+| 4 | v0.2: Wecker (Phase 2). Start nach bestandenem Kurztest, Schritt 3 darf parallel offen sein | Agent, Freigabe Cedrik | Wecker besteht alle Tests aus Phase 2 |
+| 5 | v0.3: Morgeneintrag, dann Schwellen an echten Nächten einstellen (Phase 3) | beide | Zeiten passen zu den eigenen Angaben |
+| 6 | v0.4: Morgenübersicht, Verlauf, Weckfenster (Phase 4) | Agent | im Alltag benutzbar |
+| 7 | v0.5: „schläft seit X“ an den eigenen Server (Phase 5) | Agent, Freigabe Cedrik | Test-Automation startet und stoppt |
+
+Bis der Wecker auf dem Pixel geprüft ist, bleibt der normale Handywecker an.
+
+**Vor Schritt 4 zu klären:** einmaliger Wecker oder feste Wochentage, Länge der Schlummerzeit, Weckton.
 
 ## Phase 1 – Eine ehrliche Nacht (v0.1)
 
