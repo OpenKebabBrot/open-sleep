@@ -88,7 +88,7 @@ class MediaPlaybackDetector(
             }
 
             // When isMusicActive is true, verify whether active playback configurations exist.
-            if (configs.isNullOrEmpty()) {
+            if (configs.isNullOrEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                 // When configs list is empty or unavailable (API < 26), isMusicActive=true indicates media stream playback.
                 return MediaPlaybackStatus(
                     isMediaPlaying = true,
