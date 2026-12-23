@@ -318,10 +318,10 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
         context.stopService(intent)
     }
 
-    /** Stops the night recording; also dismisses a ringing or snoozed alarm so it does not fire again. */
+    /** Stops the night recording and cancels any armed, snoozed, or ringing alarm (keeps preference enabled). */
     fun stopSleepSession() {
         val current = alarmSettings.read()
-        if (AlarmRingingService.isRinging.value || current.isSnoozed) {
+        if (AlarmRingingService.isRinging.value || current.isArmed) {
             AlarmScheduler.dismissActiveAlarm(context, disablePreference = false)
         } else {
             stopServiceDetection()

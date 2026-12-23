@@ -74,7 +74,6 @@ class AlarmRingingActivity : ComponentActivity() {
                     snoozeMinutes = snoozeMinutes,
                     onSnooze = {
                         sendAlarmAction(AlarmRingingService.ACTION_SNOOZE)
-                        finish()
                     },
                     onDismiss = {
                         sendAlarmAction(AlarmRingingService.ACTION_DISMISS)

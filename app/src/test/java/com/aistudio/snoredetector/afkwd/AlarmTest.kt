@@ -354,13 +354,26 @@ class AlarmTest {
     }
 
     @Test
-    fun `aufgewacht cancels active snooze and switch off stops ringing`() {
+    fun `aufgewacht cancels armed or snoozed alarm and switch off stops ringing`() {
         val vm = SnoreViewModel(app)
+
+        // Armed (not yet triggered) alarm is also cancelled by "Aufgewacht", keeping enabled=true
+        AlarmSettings(app).update { it.copy(hour = 7, minute = 0, enabled = true) }
+        AlarmScheduler.scheduleNext(app)
+        assertTrue(AlarmSettings(app).read().isArmed)
+        assertFalse(AlarmSettings(app).read().isSnoozed)
+
+        vm.stopSleepSession()
+        assertFalse("Aufgewacht before alarm time must cancel armed alarm", AlarmSettings(app).read().isArmed)
+        assertNull(alarmManager.nextAlarmClock)
+        assertTrue(AlarmSettings(app).read().enabled)
+        assertEquals(SnoreDetectionService::class.java.name, shadowOf(app).nextStoppedService?.component?.className)
+
+        // Active snooze is also cancelled by "Aufgewacht"
         AlarmSettings(app).update { it.copy(enabled = true, snoozeMinutes = 10) }
         AlarmScheduler.scheduleSnooze(app)
         assertTrue(AlarmSettings(app).read().isSnoozed)
 
-        // "Aufgewacht" cancels active snooze and stops night, keeping enabled=true for tomorrow
         vm.stopSleepSession()
         assertFalse(AlarmSettings(app).read().isArmed)
         assertFalse(AlarmSettings(app).read().isSnoozed)
