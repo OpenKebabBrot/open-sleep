@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -111,6 +112,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.snoredetector.afkwd.alarm.AlarmDashboardCard
+import com.aistudio.snoredetector.afkwd.alarm.AlarmRingingActivity
+import com.aistudio.snoredetector.afkwd.alarm.AlarmRingingService
+import com.aistudio.snoredetector.afkwd.alarm.AlarmSettingsCard
+import com.aistudio.snoredetector.afkwd.alarm.rememberAlarmPermissions
 import com.aistudio.snoredetector.afkwd.audio.AudioInputDevice
 import com.aistudio.snoredetector.afkwd.audio.AudioInputManager
 import com.aistudio.snoredetector.afkwd.data.AudioExportManager
@@ -341,6 +347,10 @@ fun PermissionExplanationScreen(onTriggerRequest: () -> Unit) {
 fun DashboardTab(viewModel: SnoreViewModel) {
     val isRunning by SnoreDetectionService.isServiceRunning.collectAsState()
     val isCurrentlySnoring by SnoreDetectionService.isCurrentlySnoring.collectAsState()
+    val alarmState by viewModel.alarmState.collectAsState()
+    val isAlarmRinging by AlarmRingingService.isRinging.collectAsState()
+    val alarmNotice by viewModel.alarmNotice.collectAsState()
+    val alarmPermissions = rememberAlarmPermissions()
     val timelineData by viewModel.timelineDisplayState.collectAsState()
     val errorMsg by SnoreDetectionService.serviceError.collectAsState()
     val configuredInputDeviceName by SnoreDetectionService.configuredInputDeviceName.collectAsState()
@@ -368,6 +378,13 @@ fun DashboardTab(viewModel: SnoreViewModel) {
     LaunchedEffect(errorMsg) {
         errorMsg?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    LaunchedEffect(alarmNotice) {
+        alarmNotice?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearAlarmNotice()
         }
     }
 
@@ -481,7 +498,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
         item(key = "dashboard_control_button") {
             if (isRunning) {
                 Button(
-                    onClick = { viewModel.stopServiceDetection() },
+                    onClick = { viewModel.stopSleepSession() },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -493,7 +510,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                 }
             } else {
                 Button(
-                    onClick = { viewModel.startServiceDetection() },
+                    onClick = { viewModel.startSleepWithAlarm() },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -504,6 +521,25 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                     Text("Schlafen gehen", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+
+        // One-time alarm control right below Start/Stop
+        item(key = "dashboard_alarm_card") {
+            AlarmDashboardCard(
+                alarmState = alarmState,
+                isRinging = isAlarmRinging,
+                permissions = alarmPermissions,
+                onSetTime = { hour, minute -> viewModel.setAlarmTime(hour, minute) },
+                onToggleEnabled = { enabled -> viewModel.toggleAlarmEnabled(enabled) },
+                onArmNow = { viewModel.armAlarmNow() },
+                onDismissAlarm = { viewModel.dismissAlarm() },
+                onOpenRingingScreen = {
+                    val intent = Intent(context, AlarmRingingActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+                    context.startActivity(intent)
+                }
+            )
         }
 
         // Circular dynamic meter (isolated so 50ms audio ticks only recompose the meter canvas)
@@ -2594,10 +2630,14 @@ fun SettingsTab(viewModel: SnoreViewModel) {
     val dynamicColor by viewModel.dynamicColor.collectAsState()
     val retentionDays by viewModel.retentionDays.collectAsState()
     val lastPurgeRemoved by viewModel.lastPurgeRemoved.collectAsState()
+    val alarmState by viewModel.alarmState.collectAsState()
+    val isAlarmPreviewPlaying by viewModel.isAlarmPreviewPlaying.collectAsState()
+    val alarmPermissions = rememberAlarmPermissions()
 
     val context = LocalContext.current
     var showResetSettingsDialog by remember { mutableStateOf(false) }
 
+    var isAlarmExpanded by rememberSaveable { mutableStateOf(true) }
     var isDspExpanded by rememberSaveable { mutableStateOf(true) }
     var isGeneralExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -2607,6 +2647,34 @@ fun SettingsTab(viewModel: SnoreViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // =========================================================================
+        // SECTION 0: Alarm Settings (Expandable Drop-Down)
+        // =========================================================================
+        item(key = "section_alarm_header") {
+            SettingsSectionHeader(
+                title = "Wecker",
+                subtitle = "Schlummerzeit, Weckton, Berechtigungen",
+                icon = Icons.Default.Notifications,
+                expanded = isAlarmExpanded,
+                onToggle = { isAlarmExpanded = !isAlarmExpanded },
+                badgeText = null,
+                testTag = "alarm_section_header"
+            )
+        }
+
+        if (isAlarmExpanded) {
+            item(key = "settings_alarm_card") {
+                AlarmSettingsCard(
+                    alarmState = alarmState,
+                    isPreviewPlaying = isAlarmPreviewPlaying,
+                    permissions = alarmPermissions,
+                    onSnoozeMinutesChange = { viewModel.updateSnoozeMinutes(it) },
+                    onRingtoneChange = { viewModel.updateAlarmRingtone(it) },
+                    onTogglePreview = { viewModel.toggleAlarmPreview() },
+                    onStopPreview = { viewModel.stopAlarmPreview() }
+                )
+            }
+        }
         // =========================================================================
         // SECTION 1: DSP Acoustics & Detection Settings (Expandable Drop-Down)
         // =========================================================================
@@ -3401,7 +3469,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             )
                         }
                         Text(
-                            text = "Setzt Filter, Schwellen, Mindestdauer, Clip-Speicherung, Löschfrist, Mikrofon, Hinweise und Aussehen auf den Standard zurück.",
+                            text = "Setzt Wecker-Standardwerte (Schlummerzeit, Weckton), Filter, Schwellen, Mindestdauer, Clip-Speicherung, Löschfrist, Mikrofon, Hinweise und Aussehen auf den Standard zurück.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

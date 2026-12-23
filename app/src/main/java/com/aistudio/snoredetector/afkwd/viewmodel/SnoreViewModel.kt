@@ -3,10 +3,12 @@ package com.aistudio.snoredetector.afkwd.viewmodel
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -14,6 +16,11 @@ import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.aistudio.snoredetector.afkwd.alarm.AlarmRingingService
+import com.aistudio.snoredetector.afkwd.alarm.AlarmScheduler
+import com.aistudio.snoredetector.afkwd.alarm.AlarmSettings
+import com.aistudio.snoredetector.afkwd.alarm.AlarmState
+import com.aistudio.snoredetector.afkwd.alarm.ScheduleResult
 import com.aistudio.snoredetector.afkwd.audio.AudioInputDevice
 import com.aistudio.snoredetector.afkwd.audio.AudioInputManager
 import com.aistudio.snoredetector.afkwd.data.AppDatabase
@@ -58,9 +65,16 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     private val snoreDao: SnoreDao
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-    // Local audio retention + actigraphy-based sleep staging
+    // Local audio retention + actigraphy-based sleep staging + one-time alarm
     private val retentionSettings = RetentionSettings(prefs)
+    private val alarmSettings = AlarmSettings(context)
     private val sleepStagingAnalyzer = SleepStagingAnalyzer()
+    val alarmState: StateFlow<AlarmState> = AlarmSettings.state
+    private val _alarmNotice = MutableStateFlow<String?>(null)
+    val alarmNotice = _alarmNotice.asStateFlow()
+    private var alarmPreviewPlayer: MediaPlayer? = null
+    private val _isAlarmPreviewPlaying = MutableStateFlow(false)
+    val isAlarmPreviewPlaying = _isAlarmPreviewPlaying.asStateFlow()
     private val _retentionDays = MutableStateFlow(retentionSettings.retentionDays)
     val retentionDays = _retentionDays.asStateFlow()
     private val _lastPurgeRemoved = MutableStateFlow(0)
@@ -178,6 +192,8 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     val nights: StateFlow<List<SleepNight>>
 
     init {
+        // Re-register any armed alarm (e.g. after force-stop) and sync state flow.
+        AlarmScheduler.restoreAfterBootOrTimeChange(context)
         val database = AppDatabase.getDatabase(context)
         snoreDao = database.snoreDao()
         repository = SnoreRepository(
@@ -300,6 +316,131 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     fun stopServiceDetection() {
         val intent = Intent(context, SnoreDetectionService::class.java)
         context.stopService(intent)
+    }
+
+    /** Stops the night recording; also dismisses a ringing or snoozed alarm so it does not fire again. */
+    fun stopSleepSession() {
+        val current = alarmSettings.read()
+        if (AlarmRingingService.isRinging.value || current.isSnoozed) {
+            AlarmScheduler.dismissActiveAlarm(context, disablePreference = false)
+        } else {
+            stopServiceDetection()
+        }
+    }
+
+    // --- ALARM CONTROLS (PHASE 2) ---
+
+    /** Starts night recording and arms the one-time alarm if enabled. */
+    fun startSleepWithAlarm() {
+        startServiceDetection()
+        val current = alarmSettings.read()
+        if (current.enabled && !current.isSnoozed) {
+            handleScheduleResult(AlarmScheduler.scheduleNext(context))
+        }
+    }
+
+    /** Unified dismiss for ringing or snoozed alarm: stops ringing/snooze and ends night recording. */
+    fun dismissAlarm() {
+        AlarmScheduler.dismissActiveAlarm(context, disablePreference = false)
+    }
+
+    fun setAlarmTime(hour: Int, minute: Int) {
+        alarmSettings.update { it.copy(hour = hour, minute = minute, enabled = true) }
+        handleScheduleResult(AlarmScheduler.scheduleNext(context))
+    }
+
+    fun toggleAlarmEnabled(enabled: Boolean) {
+        if (enabled) {
+            handleScheduleResult(AlarmScheduler.scheduleNext(context))
+        } else {
+            val current = alarmSettings.read()
+            if (AlarmRingingService.isRinging.value || current.isSnoozed) {
+                AlarmScheduler.dismissActiveAlarm(context, disablePreference = true)
+            } else {
+                AlarmScheduler.cancelArmed(context, disablePreference = true)
+            }
+        }
+    }
+
+    fun armAlarmNow() {
+        handleScheduleResult(AlarmScheduler.scheduleNext(context))
+    }
+
+    fun updateSnoozeMinutes(minutes: Int) {
+        alarmSettings.update { it.copy(snoozeMinutes = minutes) }
+    }
+
+    fun updateAlarmRingtone(uriString: String?) {
+        stopAlarmPreview()
+        alarmSettings.update { it.copy(ringtoneUri = uriString) }
+    }
+
+    fun clearAlarmNotice() {
+        _alarmNotice.value = null
+    }
+
+    fun toggleAlarmPreview() {
+        if (_isAlarmPreviewPlaying.value) {
+            stopAlarmPreview()
+            return
+        }
+        stopAudio()
+        stopAlarmPreview()
+
+        val configured = alarmSettings.read().ringtoneUri
+        val candidates = buildList {
+            configured?.let { runCatching { Uri.parse(it) }.getOrNull()?.let(::add) }
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let(::add)
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.let(::add)
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.let(::add)
+        }.distinct()
+
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        for (uri in candidates) {
+            var player: MediaPlayer? = null
+            try {
+                player = MediaPlayer().apply {
+                    setAudioAttributes(attrs)
+                    setDataSource(context, uri)
+                    setVolume(1.0f, 1.0f)
+                    setOnCompletionListener { stopAlarmPreview() }
+                    prepare()
+                    start()
+                }
+                alarmPreviewPlayer = player
+                _isAlarmPreviewPlaying.value = true
+                return
+            } catch (e: Exception) {
+                runCatching { player?.release() }
+                Log.w("SnoreVM", "Alarm preview failed for $uri: ${e.message}")
+            }
+        }
+        _alarmNotice.value = "Weckton konnte nicht abgespielt werden."
+    }
+
+    fun stopAlarmPreview() {
+        alarmPreviewPlayer?.let { player ->
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.release() }
+        }
+        alarmPreviewPlayer = null
+        _isAlarmPreviewPlaying.value = false
+    }
+
+    private fun handleScheduleResult(result: ScheduleResult) {
+        when (result) {
+            is ScheduleResult.Scheduled -> Unit
+            ScheduleResult.PermissionDenied -> {
+                _alarmNotice.value = "Berechtigung für exakte Wecker fehlt. Bitte in den Einstellungen erlauben."
+            }
+            is ScheduleResult.Error -> {
+                _alarmNotice.value = "Wecker konnte nicht gestellt werden: ${result.message}"
+            }
+        }
     }
 
     // --- AUDIO INPUT DEVICE METHODS ---
@@ -469,6 +610,13 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
         updateSelectedAudioInput(AudioInputDevice.DEFAULT_DEVICE)
         updateThemeMode(com.aistudio.snoredetector.afkwd.ui.theme.ThemeMode.SYSTEM)
         updateDynamicColor(true)
+        stopAlarmPreview()
+        alarmSettings.update {
+            it.copy(
+                snoozeMinutes = AlarmSettings.DEFAULT_SNOOZE_MINUTES,
+                ringtoneUri = null
+            )
+        }
     }
 
     // --- PLAYBACK CONTROLS ---
@@ -823,6 +971,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         stopAudio()
+        stopAlarmPreview()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioDeviceCallback != null) {
             try {
                 audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback)
