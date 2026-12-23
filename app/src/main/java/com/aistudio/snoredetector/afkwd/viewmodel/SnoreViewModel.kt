@@ -18,12 +18,16 @@ import com.aistudio.snoredetector.afkwd.audio.AudioInputDevice
 import com.aistudio.snoredetector.afkwd.audio.AudioInputManager
 import com.aistudio.snoredetector.afkwd.data.AppDatabase
 import com.aistudio.snoredetector.afkwd.data.AudioExportManager
+import com.aistudio.snoredetector.afkwd.data.AudioFileRef
+import com.aistudio.snoredetector.afkwd.data.AudioRetentionManager
 import com.aistudio.snoredetector.afkwd.data.ErrorLog
 import com.aistudio.snoredetector.afkwd.data.ErrorLogger
 import com.aistudio.snoredetector.afkwd.data.ExportSummary
+import com.aistudio.snoredetector.afkwd.data.RetentionSettings
 import com.aistudio.snoredetector.afkwd.data.SnoreEvent
 import com.aistudio.snoredetector.afkwd.data.SnoreRepository
 import com.aistudio.snoredetector.afkwd.dsp.AmplitudePoint
+import com.aistudio.snoredetector.afkwd.dsp.SleepStagingAnalyzer
 import com.aistudio.snoredetector.afkwd.service.SnoreDetectionService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,6 +53,16 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = context.getSharedPreferences("snore_detector_preferences", Context.MODE_PRIVATE)
     private val repository: SnoreRepository
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    // Local audio retention + actigraphy-based sleep staging
+    private val retentionSettings = RetentionSettings(prefs)
+    private val sleepStagingAnalyzer = SleepStagingAnalyzer()
+    private val _retentionDays = MutableStateFlow(retentionSettings.retentionDays)
+    val retentionDays = _retentionDays.asStateFlow()
+    private val _keepEventSnippets = MutableStateFlow(retentionSettings.keepEventSnippets)
+    val keepEventSnippets = _keepEventSnippets.asStateFlow()
+    private val _lastPurgeRemoved = MutableStateFlow(0)
+    val lastPurgeRemoved = _lastPurgeRemoved.asStateFlow()
 
     // Central state synchronization of DB SnoreEvents & ErrorLogs
     val hLogs: StateFlow<List<SnoreEvent>>
@@ -157,9 +172,13 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     // Combined Live timeline state
     val timelineDisplayState: StateFlow<List<AmplitudePoint>>
 
+    // Sleep staging derived locally from movement epochs + snore events
+    val sleepStages: StateFlow<List<SleepStagingAnalyzer.Segment>>
+    val sleepSummary: StateFlow<SleepStagingAnalyzer.Summary?>
+
     init {
         val database = AppDatabase.getDatabase(context)
-        repository = SnoreRepository(database.snoreDao(), database.errorLogDao())
+        repository = SnoreRepository(database.snoreDao(), database.errorLogDao(), database.movementDao())
         
         // Expose db stream directly to view
         hLogs = repository.allEvents.stateIn(
@@ -174,6 +193,17 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+        // Derive the sleep curve locally: movement epochs (+ snore events).
+        sleepStages = combine(
+            repository.allMovementEpochs,
+            hLogs
+        ) { epochs, events ->
+            sleepStagingAnalyzer.stageEpochs(epochs, events)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        sleepSummary = sleepStages.map { sleepStagingAnalyzer.summarize(it) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
         // Enumerate currently available audio input sources
         refreshAvailableInputDevices()
@@ -285,6 +315,40 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
         // Amplitude dB criterion is always active
         _useRms.value = true
         prefs.edit().putBoolean("useRms", true).apply()
+    }
+
+    fun updateRetentionDays(days: Int) {
+        val safe = days.coerceAtLeast(0)
+        retentionSettings.retentionDays = safe
+        _retentionDays.value = safe
+    }
+
+    fun updateKeepEventSnippets(keep: Boolean) {
+        retentionSettings.keepEventSnippets = keep
+        _keepEventSnippets.value = keep
+    }
+
+    /**
+     * Deletes locally stored raw audio older than the retention window.
+     * Event snippets and analysis results are preserved by default. Local only.
+     */
+    fun purgeExpiredAudio() {
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                val now = System.currentTimeMillis()
+                val snippetPaths = hLogs.value.mapNotNull { it.audioFilePath }.toSet()
+                val clipDir = File(context.filesDir, "snore_clips")
+                val refs = clipDir.listFiles()?.map { file ->
+                    AudioFileRef(
+                        path = file.absolutePath,
+                        recordedAtMillis = file.lastModified(),
+                        isEventSnippet = snippetPaths.contains(file.absolutePath)
+                    )
+                } ?: emptyList()
+                AudioRetentionManager.purge(now, refs, retentionSettings.policy())
+            }
+            _lastPurgeRemoved.value = removed.size
+        }
     }
 
     fun updateRmsDbThreshold(value: Float) {

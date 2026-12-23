@@ -9,11 +9,25 @@ import kotlinx.coroutines.flow.emptyFlow
  */
 class SnoreRepository(
     private val snoreDao: SnoreDao,
-    private val errorLogDao: ErrorLogDao? = null
+    private val errorLogDao: ErrorLogDao? = null,
+    private val movementDao: MovementDao? = null
 ) {
 
     val allEvents: Flow<List<SnoreEvent>> = snoreDao.getAllEvents()
     val allErrorLogs: Flow<List<ErrorLog>> = errorLogDao?.getAllLogs() ?: emptyFlow()
+    val allMovementEpochs: Flow<List<MovementEpoch>> = movementDao?.getAllEpochs() ?: emptyFlow()
+
+    suspend fun insertMovementEpoch(epoch: MovementEpoch): Long {
+        return movementDao?.insertEpoch(epoch) ?: -1L
+    }
+
+    suspend fun getMovementEpochsSince(fromMillis: Long): List<MovementEpoch> {
+        return movementDao?.getEpochsSince(fromMillis) ?: emptyList()
+    }
+
+    suspend fun deleteMovementEpochsBefore(beforeMillis: Long) {
+        movementDao?.deleteEpochsBefore(beforeMillis)
+    }
 
     suspend fun insertEvent(event: SnoreEvent): Long {
         return snoreDao.insertEvent(event)

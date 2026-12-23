@@ -13,15 +13,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Schema history:
  * - v1 (app 1.0.0): snore_events
  * - v2 (app 1.1.0): + error_logs
+ * - v3 (app 1.2.0): + movement_epochs (actigraphy)
  *
  * Every schema change must bump [version] and add a [Migration] to [ALL_MIGRATIONS].
  * There is deliberately no destructive fallback: a missing migration fails loudly
  * instead of silently wiping the user's snoring history.
  */
-@Database(entities = [SnoreEvent::class, ErrorLog::class], version = 2, exportSchema = true)
+@Database(entities = [SnoreEvent::class, ErrorLog::class, MovementEpoch::class], version = 3, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun snoreDao(): SnoreDao
     abstract fun errorLogDao(): ErrorLogDao
+    abstract fun movementDao(): MovementDao
 
     companion object {
         const val DATABASE_NAME = "snore_detector_database"
@@ -41,7 +43,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        /** v2 -> v3: adds the movement_epochs table for actigraphy. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `movement_epochs` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`timestamp` INTEGER NOT NULL, " +
+                        "`durationMillis` INTEGER NOT NULL, " +
+                        "`sampleCount` INTEGER NOT NULL, " +
+                        "`meanMagnitude` REAL NOT NULL, " +
+                        "`stdevMagnitude` REAL NOT NULL, " +
+                        "`activityCount` REAL NOT NULL)"
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         @Volatile
         private var INSTANCE: AppDatabase? = null

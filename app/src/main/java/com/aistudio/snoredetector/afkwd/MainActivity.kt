@@ -117,6 +117,7 @@ import com.aistudio.snoredetector.afkwd.dsp.AmplitudePoint
 import androidx.core.content.ContextCompat
 import com.aistudio.snoredetector.afkwd.service.SnoreDetectionService
 import com.aistudio.snoredetector.afkwd.ui.GuideTab
+import com.aistudio.snoredetector.afkwd.ui.SleepCurveSection
 import com.aistudio.snoredetector.afkwd.ui.theme.MyApplicationTheme
 import com.aistudio.snoredetector.afkwd.ui.theme.ThemeMode
 import com.aistudio.snoredetector.afkwd.viewmodel.SnoreViewModel
@@ -343,6 +344,8 @@ fun DashboardTab(viewModel: SnoreViewModel) {
     
     val sessionStartTime by SnoreDetectionService.sessionStartTime.collectAsState()
     val sessionEventCount by SnoreDetectionService.sessionEventCount.collectAsState()
+    val sleepSegments by viewModel.sleepStages.collectAsState()
+    val sleepSummary by viewModel.sleepSummary.collectAsState()
     val isDetectionSuspendedForMedia by SnoreDetectionService.isDetectionSuspendedForMedia.collectAsState()
     val isMediaPlaying by SnoreDetectionService.isMediaPlaying.collectAsState()
     
@@ -472,6 +475,13 @@ fun DashboardTab(viewModel: SnoreViewModel) {
         // Circular dynamic meter (isolated so 50ms audio ticks only recompose the meter canvas)
         item(key = "dashboard_meter") {
             DecibelMeterSection(isRunning = isRunning, isCurrentlySnoring = isCurrentlySnoring)
+        }
+
+        item(key = "dashboard_sleep_curve") {
+            SleepCurveSection(
+                segments = sleepSegments,
+                summary = sleepSummary
+            )
         }
 
         // Running session stats cards (isolated so 1s timer ticks only recompose this card)
@@ -2487,6 +2497,9 @@ fun SettingsTab(viewModel: SnoreViewModel) {
 
     val themeMode by viewModel.themeMode.collectAsState()
     val dynamicColor by viewModel.dynamicColor.collectAsState()
+    val retentionDays by viewModel.retentionDays.collectAsState()
+    val keepEventSnippets by viewModel.keepEventSnippets.collectAsState()
+    val lastPurgeRemoved by viewModel.lastPurgeRemoved.collectAsState()
 
     val context = LocalContext.current
     var showResetSettingsDialog by remember { mutableStateOf(false) }
@@ -3051,6 +3064,73 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             ),
                             modifier = Modifier.testTag("save_audio_clips_switch")
                         )
+                    }
+                }
+            }
+
+            // Local audio retention: raw WAVs age out, event snippets & analyses stay
+            item(key = "settings_audio_retention") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("audio_retention_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "Audio-Aufbewahrung (lokal)",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Rohe WAVs werden nach der gewählten Frist gelöscht. Ereignis-Ausschnitte und Auswertungen bleiben dauerhaft.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 10.dp)
+                        ) {
+                            listOf(0, 7, 14, 30).forEach { days ->
+                                FilterChip(
+                                    selected = retentionDays == days,
+                                    onClick = { viewModel.updateRetentionDays(days) },
+                                    label = { Text(if (days == 0) "sofort" else "$days Tage", fontSize = 12.sp) }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Ereignis-Ausschnitte behalten", fontSize = 13.sp)
+                                Text(
+                                    "Schnarch-Clips bleiben erhalten, auch wenn rohes Audio gelöscht wird.",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = keepEventSnippets,
+                                onCheckedChange = { viewModel.updateKeepEventSnippets(it) },
+                                modifier = Modifier.testTag("keep_snippets_switch")
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.purgeExpiredAudio() },
+                            modifier = Modifier.padding(top = 10.dp).testTag("purge_audio_button")
+                        ) {
+                            Text("Jetzt aufräumen")
+                        }
+                        if (lastPurgeRemoved > 0) {
+                            Text(
+                                text = "$lastPurgeRemoved Datei(en) gelöscht",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
                     }
                 }
             }

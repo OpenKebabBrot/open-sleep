@@ -34,6 +34,7 @@ import com.aistudio.snoredetector.afkwd.dsp.AnalysisResult
 import com.aistudio.snoredetector.afkwd.dsp.DetectionConfig
 import com.aistudio.snoredetector.afkwd.dsp.SnoreAnalyzer
 import com.aistudio.snoredetector.afkwd.dsp.WavWriter
+import com.aistudio.snoredetector.afkwd.sensor.ActigraphyCollector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,6 +47,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Foreground Service that continuously tracks breathing and snoring audio patterns in the background.
@@ -64,6 +66,8 @@ class SnoreDetectionService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
     private lateinit var repository: SnoreRepository
+    private lateinit var actigraphyCollector: ActigraphyCollector
+    private val movementEpochCount = AtomicInteger(0)
     private val snoreAnalyzer = SnoreAnalyzer()
 
     // Service parameters
@@ -145,7 +149,10 @@ class SnoreDetectionService : Service() {
         
         // Initialize local Room repository
         val database = AppDatabase.getDatabase(applicationContext)
-        repository = SnoreRepository(database.snoreDao(), database.errorLogDao())
+        repository = SnoreRepository(database.snoreDao(), database.errorLogDao(), database.movementDao())
+
+        // Actigraphy collector (movement) for sleep/wake staging. No extra permission needed.
+        actigraphyCollector = ActigraphyCollector(applicationContext)
 
         // Acquire WakeLock to hold CPU running continuously overnight
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -225,6 +232,9 @@ class SnoreDetectionService : Service() {
 
         // Start real-time audio capturing & analysis
         startAudioCapture()
+
+        // Start movement (actigraphy) collection alongside audio
+        startActigraphy()
 
         // Setup automatic 12-hour timeout monitor
         serviceScope.launch {
@@ -1018,10 +1028,42 @@ class SnoreDetectionService : Service() {
         }
     }
 
+    /**
+     * Starts movement (actigraphy) collection and persists one epoch per 30 s locally.
+     * No extra permission is required for the raw accelerometer.
+     */
+    private fun startActigraphy() {
+        try {
+            if (!this::actigraphyCollector.isInitialized) return
+            val started = actigraphyCollector.start { epoch ->
+                movementEpochCount.incrementAndGet()
+                serviceScope.launch {
+                    try {
+                        repository.insertMovementEpoch(epoch)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to persist movement epoch", e)
+                    }
+                }
+            }
+            if (!started) Log.w(TAG, "Actigraphy not started (no accelerometer or listener failure)")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start actigraphy", e)
+        }
+    }
+
+    private fun stopActigraphy() {
+        try {
+            if (this::actigraphyCollector.isInitialized) actigraphyCollector.stop()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to stop actigraphy", e)
+        }
+    }
+
     override fun onDestroy() {
         Log.d(TAG, "Service being destroyed")
         mediaPlaybackDetector?.stopMonitoring()
         mediaPlaybackDetector = null
+        stopActigraphy()
         stopAudioCapture()
         releaseAudioEffects()
         AudioInputManager.disableBluetoothCommunicationRouting(applicationContext)
