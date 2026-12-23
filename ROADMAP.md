@@ -1,6 +1,6 @@
 # open-sleep – Roadmap
 
-Stand: 2026-12-23. **Entwurf**, Grill-Runde 1 ist eingearbeitet.
+Stand: 2026-12-23. Phase 1 ist freigegeben und in Arbeit.
 
 Ziel: ein Schlaf-Tracker wie Sleep Cycle, aber kostenlos und lokal: ohne Konto, ohne Cloud, ohne Telemetrie. Plattform: Android (Pixel 9 Pro). Basis: Fork von [FOSS Snore Detector](https://github.com/elgrande73/FOSS-snore-detector-android-app) (Apache-2.0).
 
@@ -11,6 +11,9 @@ Aufwand: **S** = kleine Änderung, **M** = mehrere Dateien, **L** = eigenes Teil
 - Hauptzweck: verlässlich zeigen, wann und wie lange geschlafen wurde. Der Wecker kommt möglichst früh.
 - Anzeige: wach / ruhig / unruhig. Echte Phasen erst, falls später genauere Hardware dazukommt; die Messquelle soll dafür austauschbar bleiben.
 - Das Handy liegt nachts neben dem Körper im Bett.
+- Schnarch-Clips werden nach 14 Tagen automatisch gelöscht, außer sie sind zum Behalten markiert. Zeiten und Auswertungen bleiben.
+- Die Nacht startet per Knopf „Schlafen gehen“ und endet mit „Aufgewacht“, später auch mit dem Ausschalten des Weckers.
+- Die App ist auf Deutsch und geht von einer Person im Bett aus.
 - „Schläft seit X“ für Automationen ist ein festes Ziel, sobald die Erkennung stimmt.
 - Die App ist zunächst für den Eigengebrauch. Das Repo ist öffentlich, damit Updates per Obtainium kommen.
 
@@ -32,10 +35,11 @@ Aufwand: **S** = kleine Änderung, **M** = mehrere Dateien, **L** = eigenes Teil
 | 1.1 | Android-Cloud-Backup abschalten | `allowBackup` ist an, ohne Ausschlüsse: Schlafdaten können im Google-Backup landen | S |
 | 1.2 | Nächte als eigene Sitzungen speichern | Alle Nächte laufen in eine Kurve; die Zeit dazwischen kann als Schlaf zählen | M |
 | 1.3 | Anzeige auf wach / ruhig / unruhig umstellen, „REM“ entfernen | Der Code nennt Phasen REM, sobald in der Nähe geschnarcht wurde. Das ist nicht haltbar | S |
-| 1.4 | Alte Audios automatisch löschen | Die 7-Tage-Frist greift nur per Knopf, und Ereignis-Clips sind standardmäßig ausgenommen | S |
+| 1.4 | Clips nach 14 Tagen automatisch löschen, einzelne behalten können | Bisher wird nur per Knopf gelöscht, und Ereignis-Clips sind standardmäßig ausgenommen | M |
 | 1.5 | Letzten Messwert beim Stoppen sichern | Er kann beim Beenden des Dienstes verloren gehen | S |
 | 1.6 | Name, App-ID und Icon auf open-sleep umstellen | Vor der ersten Installation, weil eine spätere neue App-ID als andere App gilt | M |
-| 1.7 | CI: Tests und signierte APK als Release | Updates per Obtainium wie bei open-remote | M |
+| 1.7 | Oberfläche auf Deutsch, Knöpfe „Schlafen gehen“ und „Aufgewacht“ | Die Fork-Basis ist englisch | M |
+| 1.8 | CI: Tests und signierte APK als Release | Updates per Obtainium wie bei open-remote | M |
 
 **Fertig, wenn:** drei echte Nächte auf dem Pixel ohne Abbruch durchlaufen, jede Nacht einzeln erscheint und Akkuverbrauch sowie Datenlücken notiert sind.
 
