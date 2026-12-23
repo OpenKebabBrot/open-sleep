@@ -13,17 +13,19 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Schema history:
  * - v1 (app 1.0.0): snore_events
  * - v2 (app 1.1.0): + error_logs
- * - v3 (app 1.2.0): + movement_epochs (actigraphy)
+ * - v3 (unreleased): + movement_epochs (actigraphy)
+ * - v4 (open-sleep 0.1.0): + sleep_nights, + snore_events.keepClip
  *
  * Every schema change must bump [version] and add a [Migration] to [ALL_MIGRATIONS].
  * There is deliberately no destructive fallback: a missing migration fails loudly
  * instead of silently wiping the user's snoring history.
  */
-@Database(entities = [SnoreEvent::class, ErrorLog::class, MovementEpoch::class], version = 3, exportSchema = true)
+@Database(entities = [SnoreEvent::class, ErrorLog::class, MovementEpoch::class, SleepNight::class], version = 4, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun snoreDao(): SnoreDao
     abstract fun errorLogDao(): ErrorLogDao
     abstract fun movementDao(): MovementDao
+    abstract fun nightDao(): NightDao
 
     companion object {
         const val DATABASE_NAME = "snore_detector_database"
@@ -59,7 +61,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /** v3 -> v4: nights as sessions and the "keep" mark on clips. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sleep_nights` (" +
+                        "`startMillis` INTEGER NOT NULL, " +
+                        "`endMillis` INTEGER, " +
+                        "PRIMARY KEY(`startMillis`))"
+                )
+                db.execSQL("ALTER TABLE `snore_events` ADD COLUMN `keepClip` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         @Volatile
         private var INSTANCE: AppDatabase? = null

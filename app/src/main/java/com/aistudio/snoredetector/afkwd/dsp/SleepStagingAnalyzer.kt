@@ -1,31 +1,25 @@
 package com.aistudio.snoredetector.afkwd.dsp
 
 import com.aistudio.snoredetector.afkwd.data.MovementEpoch
-import com.aistudio.snoredetector.afkwd.data.SnoreEvent
 
 /**
- * Coarse sleep stage estimation from local-only signals.
+ * Coarse estimate of awake / quiet / restless from movement alone.
  *
- * Honesty about scope: this is NOT clinical polysomnography. Movement
- * (actigraphy) yields reliable sleep/wake transitions and coarse light/deep
- * structure; audio adds respiratory/snore detail. No EEG, no heart rate here.
+ * Honesty about scope: this is NOT polysomnography and knows no sleep stages. Someone lying
+ * awake without moving looks asleep. Snoring does not influence the result.
  *
- * Approach (deterministic, no cloud, no ML weights):
- *  - Normalise each epoch's activity against the session median (robust baseline).
- *  - High relative activity            -> AWAKE
- *  - Very low activity, no snore nearby -> DEEP
- *  - Snore/breathing activity nearby    -> REM  (irregular breathing hint)
- *  - Everything else                    -> LIGHT
+ * The signal is [MovementEpoch.stdevMagnitude], which a constant sensor offset does not change.
+ * It is compared with absolute thresholds, not with the night's median: in an almost motionless
+ * night the median is pure sensor noise, and slightly stronger noise would count as awake.
  *
- * The thresholds are deliberately conservative and configurable.
+ * PROVISIONAL thresholds in m/s², not yet validated on the phone; phase 3 calibrates them.
  */
 class SleepStagingAnalyzer(
-    private val wakeRatioThreshold: Double = 1.8,
-    private val deepRatioThreshold: Double = 0.35,
-    private val remSnoreProximityMillis: Long = 5 * 60_000L
+    private val restlessThreshold: Float = 0.05f,
+    private val awakeThreshold: Float = 0.3f
 ) {
 
-    enum class Stage { AWAKE, LIGHT, DEEP, REM }
+    enum class Stage { AWAKE, QUIET, RESTLESS }
 
     data class Segment(
         val startMillis: Long,
@@ -35,83 +29,43 @@ class SleepStagingAnalyzer(
     )
 
     data class Summary(
-        val totalMillis: Long,
+        val totalMillis: Long, // measured time only, without gaps
         val sleepMillis: Long,
         val awakeMillis: Long,
         val millisByStage: Map<Stage, Long>
-    ) {
-        val efficiency: Double
-            get() = if (totalMillis <= 0L) 0.0 else sleepMillis.toDouble() / totalMillis
-    }
+    )
 
-    fun stageEpochs(epochs: List<MovementEpoch>, snoreEvents: List<SnoreEvent>): List<Segment> {
-        if (epochs.isEmpty()) return emptyList()
-
-        val baseline = robustBaseline(epochs)
-        val snoreTimes = snoreEvents.map { it.timestamp }.sorted()
-
+    /** Joins adjacent epochs of the same stage. A measurement gap always ends a segment. */
+    fun stageEpochs(epochs: List<MovementEpoch>): List<Segment> {
         val segments = ArrayList<Segment>()
-        var currentStage: Stage? = null
-        var segStart = 0L
-        var segEnd = 0L
-        var segCount = 0
-
         for (epoch in epochs.sortedBy { it.timestamp }) {
-            val stage = classify(epoch, baseline, snoreTimes)
-            val epochEnd = epoch.timestamp + epoch.durationMillis
+            val last = segments.lastOrNull()
+            val end = epoch.timestamp + epoch.durationMillis
+            // Epochs overlap only after a clock change; never count the same time twice.
+            val start = maxOf(epoch.timestamp, last?.endMillis ?: epoch.timestamp)
+            if (end <= start) continue
 
-            if (currentStage == null) {
-                currentStage = stage; segStart = epoch.timestamp; segEnd = epochEnd; segCount = 1
-            } else if (stage == currentStage) {
-                segEnd = epochEnd; segCount++
+            val stage = classify(epoch)
+            if (last != null && last.stage == stage && start == last.endMillis) {
+                segments[segments.lastIndex] = last.copy(endMillis = end, epochs = last.epochs + 1)
             } else {
-                segments += Segment(segStart, segEnd, segCount, currentStage)
-                currentStage = stage; segStart = epoch.timestamp; segEnd = epochEnd; segCount = 1
+                segments += Segment(start, end, 1, stage)
             }
         }
-        currentStage?.let { segments += Segment(segStart, segEnd, segCount, it) }
         return segments
     }
 
     fun summarize(segments: List<Segment>): Summary {
-        val byStage = HashMap<Stage, Long>()
-        var sleep = 0L
-        var awake = 0L
-        var total = 0L
-        for (s in segments) {
-            val dur = (s.endMillis - s.startMillis).coerceAtLeast(0L)
-            total += dur
-            byStage[s.stage] = (byStage[s.stage] ?: 0L) + dur
-            if (s.stage == Stage.AWAKE) awake += dur else sleep += dur
-        }
-        return Summary(total, sleep, awake, byStage)
+        val byStage = segments.groupBy { it.stage }
+            .mapValues { (_, list) -> list.sumOf { it.endMillis - it.startMillis } }
+        val total = byStage.values.sum()
+        val awake = byStage[Stage.AWAKE] ?: 0L
+        return Summary(total, total - awake, awake, byStage)
     }
 
-    private fun classify(epoch: MovementEpoch, baseline: Double, snoreTimes: List<Long>): Stage {
-        val activity = epoch.activityCount
-        val ratio = if (baseline > 0.0) activity / baseline else 0.0
-        if (ratio >= wakeRatioThreshold) return Stage.AWAKE
-
-        val nearSnore = isNearSnore(epoch, snoreTimes)
-        return when {
-            ratio <= deepRatioThreshold && !nearSnore -> Stage.DEEP
-            nearSnore -> Stage.REM
-            else -> Stage.LIGHT
-        }
-    }
-
-    private fun isNearSnore(epoch: MovementEpoch, snoreTimes: List<Long>): Boolean {
-        // Snore events sorted; check for any event inside the proximity window.
-        val windowStart = epoch.timestamp - remSnoreProximityMillis
-        val windowEnd = epoch.timestamp + epoch.durationMillis + remSnoreProximityMillis
-        return snoreTimes.any { it in windowStart..windowEnd }
-    }
-
-    private fun robustBaseline(epochs: List<MovementEpoch>): Double {
-        val values = epochs.map { it.activityCount }.sorted()
-        if (values.isEmpty()) return 0.0
-        val median = if (values.size % 2 == 1) values[values.size / 2]
-        else (values[values.size / 2 - 1] + values[values.size / 2]) / 2.0
-        return if (median > 0.0) median else values.lastOrNull() ?: 0.0
+    private fun classify(epoch: MovementEpoch): Stage = when {
+        epoch.stdevMagnitude >= awakeThreshold -> Stage.AWAKE
+        epoch.stdevMagnitude >= restlessThreshold -> Stage.RESTLESS
+        else -> Stage.QUIET
     }
 }

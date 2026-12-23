@@ -26,6 +26,7 @@ import com.aistudio.snoredetector.afkwd.audio.AudioInputDevice
 import com.aistudio.snoredetector.afkwd.audio.AudioInputManager
 import com.aistudio.snoredetector.afkwd.audio.MediaPlaybackDetector
 import com.aistudio.snoredetector.afkwd.data.AppDatabase
+import com.aistudio.snoredetector.afkwd.data.AudioRetentionManager
 import com.aistudio.snoredetector.afkwd.data.ErrorLogger
 import com.aistudio.snoredetector.afkwd.data.SnoreEvent
 import com.aistudio.snoredetector.afkwd.data.SnoreRepository
@@ -38,16 +39,19 @@ import com.aistudio.snoredetector.afkwd.sensor.ActigraphyCollector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Foreground Service that continuously tracks breathing and snoring audio patterns in the background.
@@ -58,6 +62,12 @@ class SnoreDetectionService : Service() {
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
 
+    // Night and epoch writes. Not cancelled with serviceJob, so the last measurement and the
+    // end of the night still reach the database when the service stops.
+    private val writeJob = SupervisorJob()
+    private val writeScope = CoroutineScope(Dispatchers.IO + writeJob)
+    private var beginNightJob: Job? = null
+
     private var audioRecord: AudioRecord? = null
     private var acousticEchoCanceler: AcousticEchoCanceler? = null
     private var mediaPlaybackDetector: MediaPlaybackDetector? = null
@@ -67,7 +77,6 @@ class SnoreDetectionService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private lateinit var repository: SnoreRepository
     private lateinit var actigraphyCollector: ActigraphyCollector
-    private val movementEpochCount = AtomicInteger(0)
     private val snoreAnalyzer = SnoreAnalyzer()
 
     // Service parameters
@@ -76,7 +85,7 @@ class SnoreDetectionService : Service() {
     private var selectedAudioInputId: Int = -1
     private var selectedAudioInputName: String = ""
     private var currentConfig = DetectionConfig()
-    private var startTimeMillis: Long = 0L
+    private var startTimeMillis: Long = 0L // start of the night, 0 = no night begun
 
     companion object {
         private const val TAG = "SnoreService"
@@ -99,6 +108,12 @@ class SnoreDetectionService : Service() {
 
         // Duration of background operation limit: 12 Hours
         private const val LIMIT_DURATION_MS = 12 * 60 * 60 * 1000L
+
+        // Upper bound for blocking the main thread while the last writes finish
+        private const val FINISH_TIMEOUT_MS = 2_000L
+
+        /** Start time identifying the night, so a redelivered intent resumes the same one. */
+        const val EXTRA_NIGHT_START = "nightStartMillis"
 
         // Singleton Flows for real-time Dashboard UI consumption
         private val _isServiceRunning = MutableStateFlow(false)
@@ -149,7 +164,9 @@ class SnoreDetectionService : Service() {
         
         // Initialize local Room repository
         val database = AppDatabase.getDatabase(applicationContext)
-        repository = SnoreRepository(database.snoreDao(), database.errorLogDao(), database.movementDao())
+        repository = SnoreRepository(
+            database.snoreDao(), database.errorLogDao(), database.movementDao(), database.nightDao()
+        )
 
         // Actigraphy collector (movement) for sleep/wake staging. No extra permission needed.
         actigraphyCollector = ActigraphyCollector(applicationContext)
@@ -163,8 +180,6 @@ class SnoreDetectionService : Service() {
         
         _isServiceRunning.value = true
         _serviceError.value = null
-        startTimeMillis = System.currentTimeMillis()
-        _sessionStartTime.value = startTimeMillis
         _sessionEventCount.value = 0
 
         // Initialize and start monitoring system media playback
@@ -179,9 +194,9 @@ class SnoreDetectionService : Service() {
                     _isDetectionSuspendedForMedia.value = isSuspended
                     if (isRecording.get()) {
                         if (isSuspended) {
-                            updateNotification("Media playback active — Detection on standby")
+                            updateNotification("Medienwiedergabe läuft – Schnarcherkennung pausiert")
                         } else if (!_isCurrentlySnoring.value) {
-                            updateNotification("Monitoring bedroom acoustics dynamically...")
+                            updateNotification("Nacht wird aufgezeichnet")
                         }
                     }
                 }
@@ -228,13 +243,67 @@ class SnoreDetectionService : Service() {
 
         // Setup Foreground Notification Channel and start foreground
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Ready to analyze..."))
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification("Nacht wird aufgezeichnet"))
+        } catch (e: Exception) {
+            // Android may refuse a microphone service restarted from the background.
+            val errorStr = "Messung konnte nicht gestartet werden. Bitte die App öffnen und neu starten."
+            _serviceError.value = errorStr
+            ErrorLogger.log(
+                context = applicationContext,
+                errorType = "FOREGROUND_START_ERROR",
+                message = errorStr,
+                throwable = e,
+                component = "Service"
+            )
+            if (startTimeMillis == 0L) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
+
+        if (startTimeMillis == 0L) {
+            val now = System.currentTimeMillis()
+            val nightStart = intent?.getLongExtra(EXTRA_NIGHT_START, now) ?: now
+            if (now - nightStart >= LIMIT_DURATION_MS) {
+                Log.i(TAG, "Redelivered night is past the 12-hour limit; not resuming")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            beginNight(nightStart)
+        }
 
         // Start real-time audio capturing & analysis
         startAudioCapture()
 
         // Start movement (actigraphy) collection alongside audio
         startActigraphy()
+
+        return START_REDELIVER_INTENT
+    }
+
+    /** Runs once per service instance, however often onStartCommand is called. */
+    private fun beginNight(nightStart: Long) {
+        startTimeMillis = nightStart
+        _sessionStartTime.value = nightStart
+
+        beginNightJob = writeScope.launch {
+            try {
+                repository.beginNight(nightStart)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to begin night", e)
+                ErrorLogger.log(
+                    context = applicationContext,
+                    errorType = "NIGHT_SAVE_ERROR",
+                    message = "Beginn der Nacht konnte nicht gespeichert werden: ${e.message}",
+                    throwable = e,
+                    component = "Service"
+                )
+            }
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            AudioRetentionManager.purge(applicationContext, AppDatabase.getDatabase(applicationContext).snoreDao())
+        }
 
         // Setup automatic 12-hour timeout monitor
         serviceScope.launch {
@@ -248,8 +317,30 @@ class SnoreDetectionService : Service() {
                 }
             }
         }
+    }
 
-        return START_REDELIVER_INTENT
+    /**
+     * Waits (bounded) until the final snore event, the last epoch and the end of the night are
+     * stored. After the timeout the writes continue in [writeScope]; if the process dies first,
+     * the next start closes the night at its last measurement.
+     */
+    private fun finishNight(captureJob: Job?) {
+        val nightStart = startTimeMillis
+        val nightEnd = System.currentTimeMillis()
+        writeScope.launch {
+            captureJob?.join()
+            beginNightJob?.join()
+            if (nightStart > 0L) {
+                try {
+                    repository.endNight(nightStart, nightEnd)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to end night", e)
+                }
+            }
+        }
+        writeJob.complete()
+        val finished = runBlocking { withTimeoutOrNull(FINISH_TIMEOUT_MS) { writeJob.join() } }
+        if (finished == null) Log.w(TAG, "Final writes still running after $FINISH_TIMEOUT_MS ms")
     }
 
     override fun onBind(intent: Intent?): IBinder? {
@@ -296,7 +387,7 @@ class SnoreDetectionService : Service() {
 
             val minBufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
             if (minBufferSize == AudioRecord.ERROR || minBufferSize == AudioRecord.ERROR_BAD_VALUE) {
-                val errorStr = "Hardware microphonic recording not supported"
+                val errorStr = "Mikrofonaufnahme wird von diesem Gerät nicht unterstützt"
                 _serviceError.value = errorStr
                 ErrorLogger.log(
                     context = applicationContext,
@@ -327,7 +418,7 @@ class SnoreDetectionService : Service() {
                     finalBufferSize
                 )
             } catch (e: SecurityException) {
-                val errorStr = "Microphone record audio permissions not granted"
+                val errorStr = "Mikrofon-Berechtigung fehlt"
                 _serviceError.value = errorStr
                 ErrorLogger.log(
                     context = applicationContext,
@@ -345,7 +436,7 @@ class SnoreDetectionService : Service() {
                 ErrorLogger.log(
                     context = applicationContext,
                     errorType = "AUDIO_RECORD_INIT_ERROR",
-                    message = "Primary AudioRecord initialization failed with source $audioSource: ${e.message}",
+                    message = "Mikrofon konnte mit Quelle $audioSource nicht geöffnet werden: ${e.message}",
                     throwable = e,
                     component = "AudioRecord",
                     additionalDiagnostics = mapOf("AudioSource" to audioSource.toString())
@@ -365,7 +456,7 @@ class SnoreDetectionService : Service() {
                         ErrorLogger.log(
                             context = applicationContext,
                             errorType = "AUDIO_RECORD_FALLBACK_ERROR",
-                            message = "Fallback AudioRecord initialization with MIC source failed: ${e2.message}",
+                            message = "Mikrofon konnte auch mit der Standardquelle nicht geöffnet werden: ${e2.message}",
                             throwable = e2,
                             component = "AudioRecord"
                         )
@@ -374,7 +465,7 @@ class SnoreDetectionService : Service() {
             }
 
             if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
-                val errorStr = "Failed to initialize microphone hardware. Device might be busy."
+                val errorStr = "Mikrofon konnte nicht gestartet werden. Vielleicht ist es gerade belegt."
                 _serviceError.value = errorStr
                 ErrorLogger.log(
                     context = applicationContext,
@@ -436,7 +527,7 @@ class SnoreDetectionService : Service() {
             try {
                 record.startRecording()
             } catch (e: Exception) {
-                val errorStr = "Microphone is being locked by another application."
+                val errorStr = "Das Mikrofon wird von einer anderen App verwendet."
                 _serviceError.value = errorStr
                 ErrorLogger.log(
                     context = applicationContext,
@@ -575,7 +666,7 @@ class SnoreDetectionService : Service() {
                         hasNotifiedForCurrentEvent = false
                         snoreAudioBuffer.clear()
                         _isCurrentlySnoring.value = false
-                        updateNotification("Media playback active — Detection on standby")
+                        updateNotification("Medienwiedergabe läuft – Schnarcherkennung pausiert")
                     }
 
                     // Diagnostic logging every ~5 seconds (~75 frames)
@@ -633,7 +724,7 @@ class SnoreDetectionService : Service() {
                                 snoreBlocksCount = 0
                                 
                                 _isCurrentlySnoring.value = true
-                                updateNotification("Snoring audio detected in progress...")
+                                updateNotification("Schnarchen erkannt")
                             }
 
                             // Trigger real-time notification immediately when continuous duration meets minDurationSeconds
@@ -678,7 +769,7 @@ class SnoreDetectionService : Service() {
                                         
                                         if (isSaveClipsEnabled && snoreAudioBuffer.isNotEmpty()) {
                                             try {
-                                                val dir = File(applicationContext.filesDir, "snore_clips")
+                                                val dir = AudioRetentionManager.clipDir(applicationContext)
                                                 if (!dir.exists()) dir.mkdirs()
                                                 
                                                 val clipFile = File(dir, "snore_${snoreStartTime}.wav")
@@ -689,7 +780,7 @@ class SnoreDetectionService : Service() {
                                                 ErrorLogger.log(
                                                     context = applicationContext,
                                                     errorType = "AUDIO_CLIP_SAVE_ERROR",
-                                                    message = "Failed to save snore audio clip: ${e.message}",
+                                                    message = "Schnarch-Clip konnte nicht gespeichert werden: ${e.message}",
                                                     throwable = e,
                                                     component = "WavWriter",
                                                     additionalDiagnostics = mapOf("ClipStartTime" to snoreStartTime.toString())
@@ -708,18 +799,15 @@ class SnoreDetectionService : Service() {
                                             audioFilePath = savedAudioPath
                                         )
                                         
-                                        launch {
-                                            val rowId = repository.insertEvent(event)
-                                            Log.d(TAG, "SnoreEvent saved. DB Row ID: $rowId")
-                                            _sessionEventCount.value = _sessionEventCount.value + 1
-                                        }
+                                        // Not cancellable: the clip is already on disk and needs its row.
+                                        withContext(NonCancellable) { saveSnoreEvent(event) }
                                     }
 
                                     isSnoringActive = false
                                     hasNotifiedForCurrentEvent = false
                                     snoreAudioBuffer.clear()
                                     _isCurrentlySnoring.value = false
-                                    updateNotification("Monitoring bedroom acoustics dynamically...")
+                                    updateNotification("Nacht wird aufgezeichnet")
                                 } else {
                                     if (snoreAudioBuffer.size < 187) {
                                         snoreAudioBuffer.add(frameSamples)
@@ -740,7 +828,7 @@ class SnoreDetectionService : Service() {
                         var savedAudioPath: String? = null
                         if (isSaveClipsEnabled && snoreAudioBuffer.isNotEmpty()) {
                             try {
-                                val dir = File(applicationContext.filesDir, "snore_clips")
+                                val dir = AudioRetentionManager.clipDir(applicationContext)
                                 if (!dir.exists()) dir.mkdirs()
                                 val clipFile = File(dir, "snore_${snoreStartTime}.wav")
                                 WavWriter.saveWavFile(clipFile, sampleRate, snoreAudioBuffer)
@@ -750,7 +838,7 @@ class SnoreDetectionService : Service() {
                                 ErrorLogger.log(
                                     context = applicationContext,
                                     errorType = "AUDIO_CLIP_SAVE_ERROR",
-                                    message = "Failed to save final snore audio clip: ${e.message}",
+                                    message = "Letzter Schnarch-Clip konnte nicht gespeichert werden: ${e.message}",
                                     throwable = e,
                                     component = "WavWriter",
                                     additionalDiagnostics = mapOf("ClipStartTime" to snoreStartTime.toString())
@@ -768,8 +856,7 @@ class SnoreDetectionService : Service() {
                             meanLowFreqRatio = avgLowFreq,
                             audioFilePath = savedAudioPath
                         )
-                        repository.insertEvent(event)
-                        _sessionEventCount.value = _sessionEventCount.value + 1
+                        withContext(NonCancellable) { saveSnoreEvent(event) }
                     }
                 }
 
@@ -791,6 +878,16 @@ class SnoreDetectionService : Service() {
                 }
                 Log.d(TAG, "Record thread loop finished & hardware released safely")
             }
+        }
+    }
+
+    private suspend fun saveSnoreEvent(event: SnoreEvent) {
+        try {
+            val rowId = repository.insertEvent(event)
+            Log.d(TAG, "SnoreEvent saved. DB Row ID: $rowId")
+            _sessionEventCount.value = _sessionEventCount.value + 1
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save snore event", e)
         }
     }
 
@@ -877,8 +974,8 @@ class SnoreDetectionService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_EVENT_ID)
-            .setContentTitle("Snoring Detected")
-            .setContentText("A snoring incident was detected.")
+            .setContentTitle("Schnarchen erkannt")
+            .setContentText("Es wurde ein Schnarch-Ereignis erkannt.")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -905,12 +1002,12 @@ class SnoreDetectionService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Snore Detector Active")
+            .setContentTitle("open-sleep läuft")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .setContentIntent(mainPendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop Monitoring", stopPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Aufgewacht", stopPendingIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
@@ -923,20 +1020,20 @@ class SnoreDetectionService : Service() {
             // Foreground Service Channel (Low importance, persistent)
             val serviceChannel = NotificationChannel(
                 CHANNEL_ID,
-                "Acoustics Monitoring Service",
+                "Nachtaufzeichnung",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Real-time snoring sound detection, FFT analysis, and offline persistence"
+                description = "Zeigt, dass die Nacht aufgezeichnet wird"
             }
             manager.createNotificationChannel(serviceChannel)
 
             // Real-Time Snoring Event Alerts Channel (High importance, forwardable to companion smartwatches)
             val eventChannel = NotificationChannel(
                 CHANNEL_EVENT_ID,
-                "Snoring Event Alerts",
+                "Schnarch-Hinweise",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Real-time notifications sent immediately when a snoring episode is confirmed"
+                description = "Sofortiger Hinweis, wenn Schnarchen erkannt wurde"
                 enableVibration(true)
             }
             manager.createNotificationChannel(eventChannel)
@@ -1036,8 +1133,7 @@ class SnoreDetectionService : Service() {
         try {
             if (!this::actigraphyCollector.isInitialized) return
             val started = actigraphyCollector.start { epoch ->
-                movementEpochCount.incrementAndGet()
-                serviceScope.launch {
+                writeScope.launch {
                     try {
                         repository.insertMovementEpoch(epoch)
                     } catch (e: Exception) {
@@ -1063,10 +1159,13 @@ class SnoreDetectionService : Service() {
         Log.d(TAG, "Service being destroyed")
         mediaPlaybackDetector?.stopMonitoring()
         mediaPlaybackDetector = null
+        val captureJob = recordingJob
         stopActigraphy()
         stopAudioCapture()
         releaseAudioEffects()
         AudioInputManager.disableBluetoothCommunicationRouting(applicationContext)
+
+        finishNight(captureJob)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)

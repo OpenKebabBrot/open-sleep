@@ -18,23 +18,26 @@ import com.aistudio.snoredetector.afkwd.audio.AudioInputDevice
 import com.aistudio.snoredetector.afkwd.audio.AudioInputManager
 import com.aistudio.snoredetector.afkwd.data.AppDatabase
 import com.aistudio.snoredetector.afkwd.data.AudioExportManager
-import com.aistudio.snoredetector.afkwd.data.AudioFileRef
 import com.aistudio.snoredetector.afkwd.data.AudioRetentionManager
 import com.aistudio.snoredetector.afkwd.data.ErrorLog
 import com.aistudio.snoredetector.afkwd.data.ErrorLogger
 import com.aistudio.snoredetector.afkwd.data.ExportSummary
 import com.aistudio.snoredetector.afkwd.data.RetentionSettings
+import com.aistudio.snoredetector.afkwd.data.SleepNight
+import com.aistudio.snoredetector.afkwd.data.SnoreDao
 import com.aistudio.snoredetector.afkwd.data.SnoreEvent
 import com.aistudio.snoredetector.afkwd.data.SnoreRepository
 import com.aistudio.snoredetector.afkwd.dsp.AmplitudePoint
 import com.aistudio.snoredetector.afkwd.dsp.SleepStagingAnalyzer
 import com.aistudio.snoredetector.afkwd.service.SnoreDetectionService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -50,8 +53,9 @@ import java.util.Locale
 class SnoreViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
-    private val prefs = context.getSharedPreferences("snore_detector_preferences", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(RetentionSettings.PREFS_NAME, Context.MODE_PRIVATE)
     private val repository: SnoreRepository
+    private val snoreDao: SnoreDao
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     // Local audio retention + actigraphy-based sleep staging
@@ -59,8 +63,6 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     private val sleepStagingAnalyzer = SleepStagingAnalyzer()
     private val _retentionDays = MutableStateFlow(retentionSettings.retentionDays)
     val retentionDays = _retentionDays.asStateFlow()
-    private val _keepEventSnippets = MutableStateFlow(retentionSettings.keepEventSnippets)
-    val keepEventSnippets = _keepEventSnippets.asStateFlow()
     private val _lastPurgeRemoved = MutableStateFlow(0)
     val lastPurgeRemoved = _lastPurgeRemoved.asStateFlow()
 
@@ -172,13 +174,29 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     // Combined Live timeline state
     val timelineDisplayState: StateFlow<List<AmplitudePoint>>
 
-    // Sleep staging derived locally from movement epochs + snore events
-    val sleepStages: StateFlow<List<SleepStagingAnalyzer.Segment>>
-    val sleepSummary: StateFlow<SleepStagingAnalyzer.Summary?>
+    // Recorded nights, newest first
+    val nights: StateFlow<List<SleepNight>>
 
     init {
         val database = AppDatabase.getDatabase(context)
-        repository = SnoreRepository(database.snoreDao(), database.errorLogDao(), database.movementDao())
+        snoreDao = database.snoreDao()
+        repository = SnoreRepository(
+            snoreDao, database.errorLogDao(), database.movementDao(), database.nightDao()
+        )
+
+        // No recording in this process: nights still open before now were cut off by a crash.
+        val now = System.currentTimeMillis()
+        val isRecording = SnoreDetectionService.isServiceRunning.value
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!isRecording) {
+                try {
+                    repository.closeOrphanedNights(startedBefore = now)
+                } catch (e: Exception) {
+                    Log.e("SnoreVM", "Failed to close orphaned nights", e)
+                }
+            }
+            AudioRetentionManager.purge(context, snoreDao)
+        }
         
         // Expose db stream directly to view
         hLogs = repository.allEvents.stateIn(
@@ -194,16 +212,8 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = emptyList()
         )
 
-        // Derive the sleep curve locally: movement epochs (+ snore events).
-        sleepStages = combine(
-            repository.allMovementEpochs,
-            hLogs
-        ) { epochs, events ->
-            sleepStagingAnalyzer.stageEpochs(epochs, events)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-        sleepSummary = sleepStages.map { sleepStagingAnalyzer.summarize(it) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+        nights = repository.allNights
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         // Enumerate currently available audio input sources
         refreshAvailableInputDevices()
@@ -247,10 +257,23 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Movement estimate of a single night. */
+    fun sleepSegmentsOf(night: SleepNight): Flow<List<SleepStagingAnalyzer.Segment>> =
+        repository.movementEpochsOf(night)
+            .map { sleepStagingAnalyzer.stageEpochs(it) }
+            .flowOn(Dispatchers.Default)
+
+    fun summarize(segments: List<SleepStagingAnalyzer.Segment>): SleepStagingAnalyzer.Summary =
+        sleepStagingAnalyzer.summarize(segments)
+
     // --- SERVICE CONTROLS ---
 
     fun startServiceDetection() {
+        // Reconfiguring a running night repeats its start time, so a redelivery resumes that night.
+        val nightStart = SnoreDetectionService.sessionStartTime.value.takeIf { it > 0L }
+            ?: System.currentTimeMillis()
         val intent = Intent(context, SnoreDetectionService::class.java).apply {
+            putExtra(SnoreDetectionService.EXTRA_NIGHT_START, nightStart)
             putExtra("saveAudioClips", _saveAudioClips.value)
             putExtra("notifyOnSnore", _notifyOnSnore.value)
             putExtra("audioInputId", _selectedAudioInputId.value)
@@ -318,37 +341,20 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateRetentionDays(days: Int) {
-        val safe = days.coerceAtLeast(0)
+        val safe = days.coerceAtLeast(1)
         retentionSettings.retentionDays = safe
         _retentionDays.value = safe
     }
 
-    fun updateKeepEventSnippets(keep: Boolean) {
-        retentionSettings.keepEventSnippets = keep
-        _keepEventSnippets.value = keep
+    /** Deletes expired clips now, e.g. after the user shortened the retention period. */
+    fun purgeExpiredAudio() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _lastPurgeRemoved.value = AudioRetentionManager.purge(context, snoreDao)
+        }
     }
 
-    /**
-     * Deletes locally stored raw audio older than the retention window.
-     * Event snippets and analysis results are preserved by default. Local only.
-     */
-    fun purgeExpiredAudio() {
-        viewModelScope.launch {
-            val removed = withContext(Dispatchers.IO) {
-                val now = System.currentTimeMillis()
-                val snippetPaths = hLogs.value.mapNotNull { it.audioFilePath }.toSet()
-                val clipDir = File(context.filesDir, "snore_clips")
-                val refs = clipDir.listFiles()?.map { file ->
-                    AudioFileRef(
-                        path = file.absolutePath,
-                        recordedAtMillis = file.lastModified(),
-                        isEventSnippet = snippetPaths.contains(file.absolutePath)
-                    )
-                } ?: emptyList()
-                AudioRetentionManager.purge(now, refs, retentionSettings.policy())
-            }
-            _lastPurgeRemoved.value = removed.size
-        }
+    fun updateKeepClip(event: SnoreEvent, keep: Boolean) {
+        viewModelScope.launch { repository.setKeepClip(event.id, keep) }
     }
 
     fun updateRmsDbThreshold(value: Float) {
@@ -456,6 +462,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
         updateIgnoreDuringMediaPlayback(defaultConfig.ignoreDuringMediaPlayback)
         updateSaveAudioClips(true)
         updateNotifyOnSnore(false)
+        updateRetentionDays(com.aistudio.snoredetector.afkwd.data.RetentionPolicy.DEFAULT_RETENTION_DAYS)
         updateSelectedAudioInput(AudioInputDevice.DEFAULT_DEVICE)
         updateThemeMode(com.aistudio.snoredetector.afkwd.ui.theme.ThemeMode.SYSTEM)
         updateDynamicColor(true)
@@ -488,7 +495,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
                 ErrorLogger.log(
                     context = context,
                     errorType = "PLAYBACK_ERROR",
-                    message = "Audio playback failed for event #${event.id}: ${e.message}",
+                    message = "Wiedergabe von Ereignis #${event.id} fehlgeschlagen: ${e.message}",
                     throwable = e,
                     component = "MediaPlayer",
                     additionalDiagnostics = mapOf("FilePath" to path, "EventId" to event.id.toString())
@@ -526,10 +533,12 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearAllHistory() {
+        // The running night is still being written; the UI disables the button meanwhile.
+        if (SnoreDetectionService.isServiceRunning.value) return
         viewModelScope.launch {
             // Clear directory files first
             try {
-                val dir = File(context.filesDir, "snore_clips")
+                val dir = AudioRetentionManager.clipDir(context)
                 if (dir.exists()) {
                     dir.deleteRecursively()
                 }
@@ -558,10 +567,10 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
         val text = ErrorLogger.formatAsPlainText(log)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Snore Detector Error Log - ${log.errorType}")
+            putExtra(Intent.EXTRA_SUBJECT, "open-sleep Fehlerprotokoll – ${log.errorType}")
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        return Intent.createChooser(shareIntent, "Share Error Log")
+        return Intent.createChooser(shareIntent, "Fehlerprotokoll teilen")
     }
 
     fun exportErrorLogToUri(log: ErrorLog, targetUri: Uri, onComplete: (Boolean) -> Unit) {
@@ -624,7 +633,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     fun exportSingleAudio(sourcePath: String, targetUri: Uri, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             _exportInProgress.value = true
-            _exportProgressText.value = "Exporting audio recording..."
+            _exportProgressText.value = "Aufnahme wird exportiert …"
             val result = try {
                 AudioExportManager.exportSingleAudioToUri(context, sourcePath, targetUri)
             } catch (e: Exception) {
@@ -632,7 +641,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
                 ErrorLogger.log(
                     context = context,
                     errorType = "EXPORT_AUDIO_ERROR",
-                    message = "Failed to export audio to selected URI: ${e.message}",
+                    message = "Aufnahme konnte nicht exportiert werden: ${e.message}",
                     throwable = e,
                     component = "AudioExportManager",
                     additionalDiagnostics = mapOf("SourcePath" to sourcePath)
@@ -643,7 +652,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
                 ErrorLogger.log(
                     context = context,
                     errorType = "EXPORT_AUDIO_IO_FAILURE",
-                    message = "Output stream could not be written for $sourcePath",
+                    message = "Zieldatei konnte nicht geschrieben werden für $sourcePath",
                     component = "AudioExportManager"
                 )
             }
@@ -661,7 +670,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     fun exportCsv(events: List<SnoreEvent>, targetUri: Uri, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             _exportInProgress.value = true
-            _exportProgressText.value = "Exporting CSV log..."
+            _exportProgressText.value = "CSV wird exportiert …"
             val result = try {
                 AudioExportManager.exportCsvToUri(context, events, targetUri)
             } catch (e: Exception) {
@@ -669,7 +678,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
                 ErrorLogger.log(
                     context = context,
                     errorType = "EXPORT_CSV_ERROR",
-                    message = "Failed to write CSV export: ${e.message}",
+                    message = "CSV-Export fehlgeschlagen: ${e.message}",
                     throwable = e,
                     component = "AudioExportManager",
                     additionalDiagnostics = mapOf("EventCount" to events.size.toString())
@@ -696,7 +705,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             _exportInProgress.value = true
-            _exportProgressText.value = "Preparing export package (0/${events.size})..."
+            _exportProgressText.value = "Export wird vorbereitet (0/${events.size}) …"
             
             val summary = try {
                 AudioExportManager.exportZipArchiveToUri(
@@ -706,7 +715,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
                     includeCsv = includeCsv,
                     includeAudio = includeAudio,
                     onProgress = { current, total ->
-                        _exportProgressText.value = "Exporting recording $current of $total..."
+                        _exportProgressText.value = "Aufnahme $current von $total wird exportiert …"
                     }
                 )
             } catch (e: Exception) {
@@ -714,7 +723,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
                 ErrorLogger.log(
                     context = context,
                     errorType = "EXPORT_ZIP_ERROR",
-                    message = "Failed to create ZIP export archive: ${e.message}",
+                    message = "ZIP-Export fehlgeschlagen: ${e.message}",
                     throwable = e,
                     component = "AudioExportManager",
                     additionalDiagnostics = mapOf("EventCount" to events.size.toString())
@@ -724,7 +733,7 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
                     exportedAudioCount = 0,
                     missingAudioCount = 0,
                     totalEventsCount = events.size,
-                    errorMessage = e.message ?: "Failed to create ZIP package"
+                    errorMessage = e.message ?: "ZIP-Datei konnte nicht erstellt werden"
                 )
             }
 
@@ -747,16 +756,16 @@ class SnoreViewModel(application: Application) : AndroidViewModel(application) {
             val csvContent = AudioExportManager.generateCsvContent(events)
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "Snore Detector Session Log")
+                putExtra(Intent.EXTRA_SUBJECT, "open-sleep Schnarch-Protokoll")
                 putExtra(Intent.EXTRA_TEXT, csvContent)
             }
-            Intent.createChooser(shareIntent, "Share Snoring Log CSV")
+            Intent.createChooser(shareIntent, "Schnarch-Protokoll (CSV) teilen")
         } catch (e: Exception) {
             Log.e("SnoreVM", "Error creating CSV share intent", e)
             ErrorLogger.log(
                 context = context,
                 errorType = "SHARE_CSV_ERROR",
-                message = "Failed to generate CSV share payload: ${e.message}",
+                message = "CSV konnte nicht zum Teilen erstellt werden: ${e.message}",
                 throwable = e,
                 component = "AudioExportManager"
             )

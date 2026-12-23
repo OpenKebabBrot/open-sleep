@@ -51,31 +51,31 @@ class SnoreNotificationTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val serviceChannel = NotificationChannel(
                 SnoreDetectionService.CHANNEL_ID,
-                "Acoustics Monitoring Service",
+                "Nachtaufzeichnung",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Real-time snoring sound detection, FFT analysis, and offline persistence"
+                description = "Zeigt, dass die Nacht aufgezeichnet wird"
             }
             notificationManager.createNotificationChannel(serviceChannel)
 
             val eventChannel = NotificationChannel(
                 SnoreDetectionService.CHANNEL_EVENT_ID,
-                "Snoring Event Alerts",
+                "Schnarch-Hinweise",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Real-time notifications sent immediately when a snoring episode is confirmed"
+                description = "Sofortiger Hinweis, wenn Schnarchen erkannt wurde"
                 enableVibration(true)
             }
             notificationManager.createNotificationChannel(eventChannel)
 
             val retrievedServiceChannel = notificationManager.getNotificationChannel(SnoreDetectionService.CHANNEL_ID)
             assertNotNull(retrievedServiceChannel)
-            assertEquals("Acoustics Monitoring Service", retrievedServiceChannel.name)
+            assertEquals("Nachtaufzeichnung", retrievedServiceChannel.name)
             assertEquals(NotificationManager.IMPORTANCE_LOW, retrievedServiceChannel.importance)
 
             val retrievedEventChannel = notificationManager.getNotificationChannel(SnoreDetectionService.CHANNEL_EVENT_ID)
             assertNotNull(retrievedEventChannel)
-            assertEquals("Snoring Event Alerts", retrievedEventChannel.name)
+            assertEquals("Schnarch-Hinweise", retrievedEventChannel.name)
             assertEquals(NotificationManager.IMPORTANCE_HIGH, retrievedEventChannel.importance)
         }
     }

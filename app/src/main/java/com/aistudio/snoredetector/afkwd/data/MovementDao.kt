@@ -12,17 +12,11 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MovementDao {
 
-    @Query("SELECT * FROM movement_epochs ORDER BY timestamp ASC")
-    fun getAllEpochs(): Flow<List<MovementEpoch>>
-
-    @Query("SELECT * FROM movement_epochs WHERE timestamp >= :fromMillis ORDER BY timestamp ASC")
-    suspend fun getEpochsSince(fromMillis: Long): List<MovementEpoch>
+    @Query("SELECT * FROM movement_epochs WHERE timestamp BETWEEN :fromMillis AND :toMillis ORDER BY timestamp ASC")
+    fun getEpochsBetween(fromMillis: Long, toMillis: Long): Flow<List<MovementEpoch>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEpoch(epoch: MovementEpoch): Long
-
-    @Query("DELETE FROM movement_epochs WHERE timestamp < :beforeMillis")
-    suspend fun deleteEpochsBefore(beforeMillis: Long)
 
     @Query("DELETE FROM movement_epochs")
     suspend fun deleteAllEpochs()

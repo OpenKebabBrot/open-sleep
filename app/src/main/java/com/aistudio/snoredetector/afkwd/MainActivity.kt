@@ -36,8 +36,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -103,6 +105,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.aistudio.snoredetector.afkwd.data.ErrorLog
 import com.aistudio.snoredetector.afkwd.data.ErrorLogger
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -112,15 +115,18 @@ import com.aistudio.snoredetector.afkwd.audio.AudioInputDevice
 import com.aistudio.snoredetector.afkwd.audio.AudioInputManager
 import com.aistudio.snoredetector.afkwd.data.AudioExportManager
 import com.aistudio.snoredetector.afkwd.data.ExportSummary
+import com.aistudio.snoredetector.afkwd.data.SleepNight
 import com.aistudio.snoredetector.afkwd.data.SnoreEvent
 import com.aistudio.snoredetector.afkwd.dsp.AmplitudePoint
 import androidx.core.content.ContextCompat
 import com.aistudio.snoredetector.afkwd.service.SnoreDetectionService
 import com.aistudio.snoredetector.afkwd.ui.GuideTab
 import com.aistudio.snoredetector.afkwd.ui.SleepCurveSection
+import com.aistudio.snoredetector.afkwd.ui.formatNight
 import com.aistudio.snoredetector.afkwd.ui.theme.MyApplicationTheme
 import com.aistudio.snoredetector.afkwd.ui.theme.ThemeMode
 import com.aistudio.snoredetector.afkwd.viewmodel.SnoreViewModel
+import kotlinx.coroutines.flow.flowOf
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -215,44 +221,44 @@ class MainActivity : ComponentActivity() {
                             NavigationBarItem(
                                 selected = selectedTab == 0,
                                 onClick = { selectedTab = 0 },
-                                label = { Text("Dashboard", fontWeight = FontWeight.SemiBold) },
+                                label = { Text("Start", fontWeight = FontWeight.SemiBold) },
                                 icon = {
                                     Icon(
                                         imageVector = Icons.Default.Home,
-                                        contentDescription = "Dashboard"
+                                        contentDescription = "Start"
                                     )
                                 }
                             )
                             NavigationBarItem(
                                 selected = selectedTab == 1,
                                 onClick = { selectedTab = 1 },
-                                label = { Text("History", fontWeight = FontWeight.SemiBold) },
+                                label = { Text("Verlauf", fontWeight = FontWeight.SemiBold) },
                                 icon = {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.List,
-                                        contentDescription = "History Log"
+                                        contentDescription = "Verlauf"
                                     )
                                 }
                             )
                             NavigationBarItem(
                                 selected = selectedTab == 2,
                                 onClick = { selectedTab = 2 },
-                                label = { Text("Settings", fontWeight = FontWeight.SemiBold) },
+                                label = { Text("Einstellungen", fontWeight = FontWeight.SemiBold) },
                                 icon = {
                                     Icon(
                                         imageVector = Icons.Default.Settings,
-                                        contentDescription = "Configurations"
+                                        contentDescription = "Einstellungen"
                                     )
                                 }
                             )
                             NavigationBarItem(
                                 selected = selectedTab == 3,
                                 onClick = { selectedTab = 3 },
-                                label = { Text("Guide", fontWeight = FontWeight.SemiBold) },
+                                label = { Text("Anleitung", fontWeight = FontWeight.SemiBold) },
                                 icon = {
                                     Icon(
                                         imageVector = Icons.Default.Info,
-                                        contentDescription = "User Guide"
+                                        contentDescription = "Anleitung"
                                     )
                                 },
                                 modifier = Modifier.testTag("nav_guide_tab")
@@ -296,13 +302,13 @@ fun PermissionExplanationScreen(onTriggerRequest: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.Warning,
-            contentDescription = "Mic access alert",
+            contentDescription = "Hinweis zum Mikrofonzugriff",
             tint = MaterialTheme.colorScheme.error,
             modifier = Modifier.size(72.dp)
         )
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = "Microphone Permission Required",
+            text = "Mikrofonzugriff nötig",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -310,7 +316,7 @@ fun PermissionExplanationScreen(onTriggerRequest: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "To detect snoring sounds and compute live acoustic decibel rates, this app must access the device's microphone local streams.\n\nAll analytical processing is conducted 100% offline, locally, and privately. Zero tracking is stored.",
+            text = "Um Schnarchen zu erkennen, braucht die App Zugriff auf das Mikrofon.\n\nAlles wird nur auf diesem Gerät ausgewertet. Es werden keine Daten verschickt.",
             fontSize = 15.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -326,7 +332,7 @@ fun PermissionExplanationScreen(onTriggerRequest: () -> Unit) {
                 .height(50.dp)
                 .testTag("request_permission_button")
         ) {
-            Text("Grant Microphone Access", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Mikrofonzugriff erlauben", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -344,8 +350,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
     
     val sessionStartTime by SnoreDetectionService.sessionStartTime.collectAsState()
     val sessionEventCount by SnoreDetectionService.sessionEventCount.collectAsState()
-    val sleepSegments by viewModel.sleepStages.collectAsState()
-    val sleepSummary by viewModel.sleepSummary.collectAsState()
+    val nights by viewModel.nights.collectAsState()
     val isDetectionSuspendedForMedia by SnoreDetectionService.isDetectionSuspendedForMedia.collectAsState()
     val isMediaPlaying by SnoreDetectionService.isMediaPlaying.collectAsState()
     
@@ -382,7 +387,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Snore Detector",
+                            text = "open-sleep",
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onBackground,
@@ -404,7 +409,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                         }
                     }
                     Text(
-                        text = "FOSS Real-time Acoustic Analysis",
+                        text = "Lokaler Schlaf-Tracker",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -448,13 +453,13 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                         Text(
                             text = if (isRunning) {
                                 if (isCurrentlySnoring) {
-                                    "SNORE!"
+                                    "SCHNARCHEN"
                                 } else if (isDetectionSuspendedForMedia) {
-                                    "MEDIA STANDBY"
+                                    "PAUSIERT"
                                 } else {
-                                    "MONITORING"
+                                    "LÄUFT"
                                 }
-                            } else "OFF",
+                            } else "AUS",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isRunning) {
@@ -472,16 +477,42 @@ fun DashboardTab(viewModel: SnoreViewModel) {
             }
         }
 
+        // Master Control Start/Stop button
+        item(key = "dashboard_control_button") {
+            if (isRunning) {
+                Button(
+                    onClick = { viewModel.stopServiceDetection() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                        .testTag("dashboard_stop_button"),
+                    shape = RoundedCornerShape(36.dp)
+                ) {
+                    Text("Aufgewacht", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Button(
+                    onClick = { viewModel.startServiceDetection() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                        .testTag("dashboard_start_button"),
+                    shape = RoundedCornerShape(36.dp)
+                ) {
+                    Text("Schlafen gehen", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         // Circular dynamic meter (isolated so 50ms audio ticks only recompose the meter canvas)
         item(key = "dashboard_meter") {
             DecibelMeterSection(isRunning = isRunning, isCurrentlySnoring = isCurrentlySnoring)
         }
 
         item(key = "dashboard_sleep_curve") {
-            SleepCurveSection(
-                segments = sleepSegments,
-                summary = sleepSummary
-            )
+            NightCard(viewModel, title = if (isRunning) "Diese Nacht" else "Letzte Nacht", night = nights.firstOrNull())
         }
 
         // Running session stats cards (isolated so 1s timer ticks only recompose this card)
@@ -539,13 +570,13 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                         )
                         Column {
                             Text(
-                                text = "Media Playback Active — Detection Standby",
+                                text = "Medienwiedergabe läuft – Schnarcherkennung pausiert",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                             Text(
-                                text = "Audio playback (music / podcasts) detected. Snoring triggers are suppressed to avoid false logs. Detection resumes automatically when media stops.",
+                                text = "Musik oder Podcast erkannt. Solange pausiert die Schnarcherkennung, um Fehlalarme zu vermeiden. Danach läuft sie automatisch weiter. Die Bewegung wird durchgehend gemessen.",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                             )
@@ -555,40 +586,11 @@ fun DashboardTab(viewModel: SnoreViewModel) {
             }
         }
 
-        // Master Control Start/Stop button
-        item(key = "dashboard_control_button") {
-            if (isRunning) {
-                Button(
-                    onClick = { viewModel.stopServiceDetection() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .testTag("dashboard_stop_button"),
-                    shape = RoundedCornerShape(28.dp)
-                ) {
-                    Text("STOP SESSION", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-            } else {
-                Button(
-                    onClick = { viewModel.startServiceDetection() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .testTag("dashboard_start_button"),
-                    shape = RoundedCornerShape(28.dp)
-                ) {
-                    Text("START BEDROOM SNORE MONITOR", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
         // Amplitude Graph of sessions
         item(key = "dashboard_amplitude_graph") {
             Column {
                 Text(
-                    text = if (isRunning) "Active Session Timeline Profile" else "Last Completed Session Profile",
+                    text = if (isRunning) "Lautstärke dieser Nacht" else "Lautstärke der letzten Aufzeichnung",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -596,7 +598,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                 )
                 AmplitudeGraph(points = timelineData)
                 Text(
-                    text = "X-axis: Timeline progress | Y-axis: relative decibel peaks. Red regions indicate intervals satisfying current snoring criteria.",
+                    text = "Waagerecht: Zeitverlauf, senkrecht: Lautstärke in relativen Dezibel. Rot: Schnarchen erkannt.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
@@ -609,7 +611,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
             val configuredDisplay = if (isRunning) {
                 configuredInputDeviceName
             } else {
-                if (selectedAudioInputName.isNotBlank()) selectedAudioInputName else "Phone microphone"
+                if (selectedAudioInputName.isNotBlank()) selectedAudioInputName else AudioInputDevice.PHONE_MIC.name
             }
             val activeDisplay = if (isRunning) {
                 activeInputDeviceName
@@ -638,7 +640,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Audio Input Routing",
+                            text = "Mikrofon",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -658,9 +660,9 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                         ) {
                             Text(
                                 text = when {
-                                    !isRunning -> "Ready"
-                                    isFallback -> "Fallback Active"
-                                    else -> "Direct Route Active"
+                                    !isRunning -> "Bereit"
+                                    isFallback -> "Ersatz aktiv"
+                                    else -> "Aktiv"
                                 },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -680,7 +682,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Configured input:",
+                                text = "Gewählt:",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -698,7 +700,7 @@ fun DashboardTab(viewModel: SnoreViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Active input:",
+                                text = "Verwendet:",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -775,7 +777,7 @@ fun DecibelMeterSection(isRunning: Boolean, isCurrentlySnoring: Boolean) {
                         color = if (isCurrentlySnoring) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "DECIBELS (dB)",
+                        text = "DEZIBEL (dB)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -792,7 +794,7 @@ fun ActiveSessionStatsSection(
     sessionStartTime: Long,
     sessionEventCount: Int
 ) {
-    var sessionDurationStr by remember { mutableStateOf("00h 00m 00s") }
+    var sessionDurationStr by remember { mutableStateOf("00:00:00") }
     LaunchedEffect(sessionStartTime) {
         if (sessionStartTime > 0L) {
             while (true) {
@@ -802,11 +804,11 @@ fun ActiveSessionStatsSection(
                 val h = totalMin / 60
                 val m = totalMin % 60
                 val s = elapsedSec % 60
-                sessionDurationStr = String.format(Locale.US, "%02dh %02dm %02ds", h, m, s)
+                sessionDurationStr = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
                 kotlinx.coroutines.delay(1000)
             }
         } else {
-            sessionDurationStr = "00h 00m 00s"
+            sessionDurationStr = "00:00:00"
         }
     }
 
@@ -826,7 +828,7 @@ fun ActiveSessionStatsSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "ACTIVE SESSION",
+                    text = "DAUER",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -853,14 +855,14 @@ fun ActiveSessionStatsSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "SNORES LOGGED",
+                    text = "SCHNARCHEN",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 1.sp
                 )
                 Text(
-                    text = if (sessionEventCount == 1) "1 incident" else "$sessionEventCount incidents",
+                    text = if (sessionEventCount == 1) "1 Ereignis" else "$sessionEventCount Ereignisse",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.error
@@ -894,7 +896,7 @@ fun LiveSpectrumDiagnosticsSection(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Live DSP Spectrum Diagnostics:",
+                text = "Live-Messwerte",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -903,7 +905,7 @@ fun LiveSpectrumDiagnosticsSection(
             
             // RMS / dB Row (Mandatory & Always Active)
             MetricRow(
-                label = "Decibels Level (RMS - Mandatory)",
+                label = "Lautstärke (immer aktiv)",
                 value = "${String.format(Locale.US, "%.1f", analysis.db)} dB",
                 thresholdStr = ">= ${String.format(Locale.US, "%.1f", rmsDbThreshold)} dB",
                 isMet = analysis.rmsThresholdMet,
@@ -912,7 +914,7 @@ fun LiveSpectrumDiagnosticsSection(
 
             // ZCR Row
             MetricRow(
-                label = "Zero-Crossing Rate",
+                label = "Nulldurchgangsrate",
                 value = String.format(Locale.US, "%.3f", analysis.zcr),
                 thresholdStr = "<= ${String.format(Locale.US, "%.2f", zcrThreshold)}",
                 isMet = analysis.zcrThresholdMet,
@@ -921,7 +923,7 @@ fun LiveSpectrumDiagnosticsSection(
 
             // Band-Energy
             MetricRow(
-                label = "Snore Band Energy (100-1k Hz)",
+                label = "Schnarchband-Energie (100–1000 Hz)",
                 value = String.format(Locale.US, "%.4f", analysis.bandEnergy),
                 thresholdStr = ">= ${String.format(Locale.US, "%.3f", bandEnergyThreshold)}",
                 isMet = analysis.bandThresholdMet,
@@ -930,7 +932,7 @@ fun LiveSpectrumDiagnosticsSection(
 
             // Low-Frequency ratio
             MetricRow(
-                label = "Low Frequency Ratio (<500 Hz)",
+                label = "Tiefton-Anteil (<500 Hz)",
                 value = "${(analysis.lowFreqEnergyRatio * 100).toInt()}%",
                 thresholdStr = ">= ${(lowFreqRatioThreshold * 100).toInt()}%",
                 isMet = analysis.lowFreqThresholdMet,
@@ -963,7 +965,7 @@ fun ActiveSnoreAlertBanner() {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "⚠️ ACTIVE SNORE PATTERN DETECTED & SAVING...",
+            text = "⚠️ SCHNARCHEN ERKANNT",
             color = MaterialTheme.colorScheme.onError,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
@@ -988,7 +990,7 @@ fun MetricRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(text = label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
             Text(
-                text = if (isActive) "Threshold: $thresholdStr" else "Method Disabled",
+                text = if (isActive) "Schwelle: $thresholdStr" else "Filter aus",
                 fontSize = 11.sp,
                 color = if (isActive) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF888888)
             )
@@ -1047,7 +1049,7 @@ fun AmplitudeGraph(points: List<AmplitudePoint>, modifier: Modifier = Modifier) 
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "No metrics logged in this session.",
+                    text = "Noch keine Messwerte.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center
@@ -1119,8 +1121,32 @@ fun AmplitudeGraph(points: List<AmplitudePoint>, modifier: Modifier = Modifier) 
     }
 }
 
+/** One night with its own curve and totals; loads only this night's movement data. */
+@Composable
+fun NightCard(
+    viewModel: SnoreViewModel,
+    title: String,
+    night: SleepNight?,
+    footer: @Composable () -> Unit = {}
+) {
+    val segments by remember(night) {
+        night?.let { viewModel.sleepSegmentsOf(it) } ?: flowOf(emptyList())
+    }.collectAsState(initial = null)
+    val summary = remember(segments) { segments?.let { viewModel.summarize(it) } }
+    val subtitle = night?.let { formatNight(it) }
+    SleepCurveSection(
+        title = listOf(title, subtitle).filterNot { it.isNullOrEmpty() }.joinToString(": "),
+        night = night,
+        segments = segments,
+        summary = summary,
+        footer = footer
+    )
+}
+
 @Composable
 fun HistoryTab(viewModel: SnoreViewModel) {
+    val nights by viewModel.nights.collectAsState()
+    val isRunning by SnoreDetectionService.isServiceRunning.collectAsState()
     val events by viewModel.hLogs.collectAsState()
     val errorLogs by viewModel.errorLogs.collectAsState()
     val playingEventId by viewModel.playingEventId.collectAsState()
@@ -1129,10 +1155,15 @@ fun HistoryTab(viewModel: SnoreViewModel) {
     val exportInProgress by viewModel.exportInProgress.collectAsState()
     val exportProgressText by viewModel.exportProgressText.collectAsState()
     val exportSummary by viewModel.exportSummary.collectAsState()
-    val minDurationSeconds by viewModel.minDurationSeconds.collectAsState()
+
+    // Both lists are sorted newest first
+    val eventsByNight = remember(nights, events) {
+        events.groupBy { event -> nights.firstOrNull { event.timestamp in it } }
+    }
+    var expandedNights by rememberSaveable { mutableStateOf(emptyList<Long>()) }
 
     val context = LocalContext.current
-    val dateSdf = remember { SimpleDateFormat("EEEE, MMM dd — hh:mm:ss a", Locale.getDefault()) }
+    val dateSdf = remember { SimpleDateFormat("EEE, d. MMM, HH:mm:ss", Locale.GERMANY) }
 
     var historyTabFilter by rememberSaveable { mutableStateOf(0) } // 0 = Episodes, 1 = Error Logs
     var showExportDialog by remember { mutableStateOf(false) }
@@ -1160,9 +1191,9 @@ fun HistoryTab(viewModel: SnoreViewModel) {
             if (path != null) {
                 viewModel.exportSingleAudio(path, uri) { success ->
                     if (success) {
-                        Toast.makeText(context, "Audio recording saved successfully", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Aufnahme gespeichert", Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(context, "Failed to save audio recording", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Aufnahme konnte nicht gespeichert werden", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1176,9 +1207,9 @@ fun HistoryTab(viewModel: SnoreViewModel) {
         if (uri != null) {
             viewModel.exportCsv(activeExportEvents, uri) { success ->
                 if (success) {
-                    Toast.makeText(context, "CSV logs saved successfully", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "CSV gespeichert", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "Failed to save CSV file", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "CSV konnte nicht gespeichert werden", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1219,9 +1250,9 @@ fun HistoryTab(viewModel: SnoreViewModel) {
         if (uri != null && pendingExportErrorLog != null) {
             viewModel.exportErrorLogToUri(pendingExportErrorLog!!, uri) { success ->
                 if (success) {
-                    Toast.makeText(context, "Error log exported as plain text (.txt)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Fehlerprotokoll als Text gespeichert", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "Failed to export error log", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Fehlerprotokoll konnte nicht gespeichert werden", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1244,13 +1275,13 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                 FilterChip(
                     selected = historyTabFilter == 0,
                     onClick = { historyTabFilter = 0 },
-                    label = { Text("Episodes (${events.size})") },
+                    label = { Text("Nächte (${nights.size})") },
                     modifier = Modifier.testTag("filter_episodes_tab")
                 )
                 FilterChip(
                     selected = historyTabFilter == 1,
                     onClick = { historyTabFilter = 1 },
-                    label = { Text("⚠️ System Errors (${errorLogs.size})") },
+                    label = { Text("⚠️ Fehler (${errorLogs.size})") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
@@ -1269,7 +1300,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "System Error Logs (${errorLogs.size})",
+                    text = "Fehlerprotokolle (${errorLogs.size})",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.error
@@ -1281,7 +1312,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Clear all error logs",
+                        contentDescription = "Alle Fehlerprotokolle löschen",
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -1298,7 +1329,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                         log = logItem,
                         onExportTxtClick = {
                             pendingExportErrorLog = logItem
-                            val fileName = "SnoreDetector_Error_${logItem.id}_${logItem.timestamp}.txt"
+                            val fileName = "open-sleep_Fehler_${logItem.id}_${logItem.timestamp}.txt"
                             txtErrorLogExportLauncher.launch(fileName)
                         },
                         onShareTxtClick = {
@@ -1329,11 +1360,11 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             onClick = { viewModel.clearSelection() },
                             modifier = Modifier.size(36.dp).testTag("exit_selection_button")
                         ) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Exit selection")
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Auswahl beenden")
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${selectedEventIds.size} Selected",
+                            text = "${selectedEventIds.size} ausgewählt",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
@@ -1352,7 +1383,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             modifier = Modifier.testTag("select_all_button")
                         ) {
                             Text(
-                                text = if (selectedEventIds.size == events.size) "Deselect All" else "Select All",
+                                text = if (selectedEventIds.size == events.size) "Auswahl aufheben" else "Alle auswählen",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -1366,21 +1397,22 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Share,
-                                contentDescription = "Export Selected",
+                                contentDescription = "Auswahl exportieren",
                                 tint = if (selectedEventIds.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                             )
                         }
                     }
                 } else {
                     Text(
-                        text = "Tracked Episodes (${events.size})",
+                        text = "Nächte (${nights.size})",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
 
-                    if (events.isNotEmpty()) {
+                    if (events.isNotEmpty() || nights.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (events.isNotEmpty()) {
                             // Multi-selection mode toggle
                             IconButton(
                                 onClick = { viewModel.toggleMultiSelectMode(true) },
@@ -1388,7 +1420,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.List,
-                                    contentDescription = "Select episodes",
+                                    contentDescription = "Ereignisse auswählen",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -1400,20 +1432,23 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Share,
-                                    contentDescription = "Export Data & Recordings",
+                                    contentDescription = "Daten und Aufnahmen exportieren",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
 
-                            // Clear Database
+                            }
+
+                            // Clear Database (not while the current night is being written)
                             IconButton(
                                 onClick = { showClearHistoryDialog = true },
+                                enabled = !isRunning,
                                 modifier = Modifier.testTag("clear_history_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
-                                    contentDescription = "Clear logs",
-                                    tint = MaterialTheme.colorScheme.error
+                                    contentDescription = "Verlauf löschen",
+                                    tint = if (isRunning) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
                                 )
                             }
                         }
@@ -1423,7 +1458,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (events.isEmpty()) {
+            if (events.isEmpty() && nights.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1433,13 +1468,13 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.List,
-                            contentDescription = "Empty",
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.outline,
                             modifier = Modifier.size(64.dp)
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "History logs are currently empty.",
+                            text = "Noch keine Nacht aufgezeichnet.",
                             fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
@@ -1447,7 +1482,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Turn on the acoustics monitor on dashboard. Valid continuous snoring incidents exceeding ${String.format(Locale.US, "%.1f", minDurationSeconds)}s are registered here.",
+                            text = "Tippe auf der Startseite auf „Schlafen gehen“. Jede Nacht erscheint hier einzeln.",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -1459,7 +1494,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(events, key = { it.id }) { item ->
+                    fun LazyListScope.eventCards(list: List<SnoreEvent>) = items(list, key = { it.id }) { item ->
                         val isSelected = selectedEventIds.contains(item.id)
                         SnoreEventCard(
                             event = item,
@@ -1473,7 +1508,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                                 if (shareIntent != null) {
                                     context.startActivity(shareIntent)
                                 } else {
-                                    Toast.makeText(context, "Audio recording unavailable for this event", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Für dieses Ereignis gibt es keine Aufnahme", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             onExportAudioClick = {
@@ -1483,12 +1518,57 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                                     val defaultName = AudioExportManager.formatAudioFileName(item.timestamp, item.id)
                                     singleAudioExportLauncher.launch(defaultName)
                                 } else {
-                                    Toast.makeText(context, "Audio file is not available locally", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Die Aufnahme ist nicht mehr vorhanden", Toast.LENGTH_SHORT).show()
                                 }
                             },
+                            onKeepChange = { viewModel.updateKeepClip(item, it) },
                             onDeleteClick = { viewModel.deleteEvent(item) },
                             dateFormatter = dateSdf
                         )
+                    }
+
+                    nights.forEach { night ->
+                        val nightEvents = eventsByNight[night].orEmpty()
+                        // Selecting needs the events visible
+                        val expanded = isMultiSelectMode || night.startMillis in expandedNights
+                        item(key = "night_${night.startMillis}") {
+                            NightCard(viewModel, title = "", night = night) {
+                                if (nightEvents.isEmpty()) {
+                                    Text(
+                                        text = "Kein Schnarchen erkannt",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 8.dp)
+                                    )
+                                } else {
+                                    TextButton(
+                                        onClick = {
+                                            expandedNights = if (expanded) expandedNights - night.startMillis
+                                            else expandedNights + night.startMillis
+                                        },
+                                        enabled = !isMultiSelectMode
+                                    ) {
+                                        Text(
+                                            "Schnarch-Ereignisse (${nightEvents.size}) " +
+                                                if (expanded) "ausblenden" else "anzeigen"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (expanded) eventCards(nightEvents)
+                    }
+
+                    val withoutNight = eventsByNight[null].orEmpty()
+                    if (withoutNight.isNotEmpty()) {
+                        item(key = "events_without_night") {
+                            Text(
+                                text = "Ereignisse ohne Nacht (${withoutNight.size})",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        eventCards(withoutNight)
                     }
                 }
             }
@@ -1504,7 +1584,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
             onDismissRequest = { showExportDialog = false },
             title = {
                 Text(
-                    text = if (isMultiSelectMode) "Export $targetCount Selected Events" else "Export Recordings & Data",
+                    text = if (isMultiSelectMode) "$targetCount ausgewählte Ereignisse exportieren" else "Aufnahmen und Daten exportieren",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
@@ -1517,7 +1597,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Choose an export format for personal analysis or optional review with a healthcare professional:",
+                        text = "Format für die eigene Auswertung oder ein Gespräch in der Arztpraxis wählen:",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1528,7 +1608,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             .fillMaxWidth()
                             .clickable {
                                 showExportDialog = false
-                                zipBundleExportLauncher.launch("SnoreDetector_Export_${todayStr}.zip")
+                                zipBundleExportLauncher.launch("open-sleep_Export_${todayStr}.zip")
                             }
                             .testTag("export_bundle_option"),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -1542,13 +1622,13 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Complete Package (.zip)",
+                                    text = "Alles zusammen (.zip)",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = "Includes CSV logs + original WAV audio files in /audio folder",
+                                    text = "Schnarch-Ereignisse als CSV und die WAV-Aufnahmen im Ordner /audio",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                                 )
@@ -1562,7 +1642,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             .fillMaxWidth()
                             .clickable {
                                 showExportDialog = false
-                                zipAudioOnlyExportLauncher.launch("SnoreDetector_Audio_${todayStr}.zip")
+                                zipAudioOnlyExportLauncher.launch("open-sleep_Audio_${todayStr}.zip")
                             }
                             .testTag("export_audio_only_option"),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -1576,13 +1656,13 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Audio Recordings (.zip)",
+                                    text = "Nur Aufnahmen (.zip)",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "Export original unaltered WAV audio files only",
+                                    text = "Nur die unveränderten WAV-Dateien",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                                 )
@@ -1596,7 +1676,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             .fillMaxWidth()
                             .clickable {
                                 showExportDialog = false
-                                csvExportLauncher.launch("SnoreDetector_Logs_${todayStr}.csv")
+                                csvExportLauncher.launch("open-sleep_Logs_${todayStr}.csv")
                             }
                             .testTag("export_csv_file_option"),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -1610,13 +1690,13 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "CSV Session Log (.csv)",
+                                    text = "Schnarch-Protokoll (.csv)",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "Tabular log with timestamps, dB, RMS, ZCR, and audio references",
+                                    text = "Tabelle mit Zeitpunkt, dB, RMS, ZCR und Dateinamen der Aufnahmen",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                                 )
@@ -1647,13 +1727,13 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Quick Share CSV Log",
+                                    text = "CSV direkt teilen",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "Send CSV text directly via standard Android share sheet",
+                                    text = "CSV-Text über das Android-Teilen-Menü senden",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                                 )
@@ -1673,13 +1753,13 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "🔒 Privacy & Health Notice",
+                                text = "🔒 Datenschutz und Gesundheit",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "• Audio files are stored locally on your device and never uploaded to any remote server.\n• Recordings are provided for personal information and optional discussion with a healthcare professional. Snore Detector is not a clinical diagnostic device.",
+                                text = "• Aufnahmen liegen nur auf diesem Gerät und werden nie hochgeladen.\n• Sie dienen der eigenen Information. open-sleep ist kein Medizinprodukt und stellt keine Diagnosen.",
                                 fontSize = 10.sp,
                                 lineHeight = 14.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1690,7 +1770,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
             },
             confirmButton = {
                 TextButton(onClick = { showExportDialog = false }) {
-                    Text("Cancel")
+                    Text("Abbrechen")
                 }
             }
         )
@@ -1701,7 +1781,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
         AlertDialog(
             onDismissRequest = { /* non-cancellable during write */ },
             title = {
-                Text(text = "Exporting Data", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(text = "Export läuft", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             },
             text = {
                 Row(
@@ -1713,7 +1793,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                     CircularProgressIndicator(modifier = Modifier.size(36.dp))
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
-                        text = exportProgressText ?: "Writing export files...",
+                        text = exportProgressText ?: "Dateien werden geschrieben …",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1730,7 +1810,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
             onDismissRequest = { viewModel.dismissExportSummary() },
             title = {
                 Text(
-                    text = if (summary.success) "Export Completed" else "Export Issue",
+                    text = if (summary.success) "Export fertig" else "Export fehlgeschlagen",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
@@ -1739,32 +1819,32 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (summary.success) {
                         Text(
-                            text = "✅ Export finished successfully.",
+                            text = "✅ Export abgeschlossen.",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "• ${summary.exportedAudioCount} audio recording(s) exported.",
+                            text = "• Exportierte Aufnahmen: ${summary.exportedAudioCount}",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (summary.missingAudioCount > 0) {
                             Text(
-                                text = "• ${summary.missingAudioCount} event(s) had no local audio clip available.",
+                                text = "• Ereignisse ohne vorhandene Aufnahme: ${summary.missingAudioCount}",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {
                         Text(
-                            text = "❌ Export encountered an error:",
+                            text = "❌ Beim Export ist ein Fehler aufgetreten:",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = summary.errorMessage ?: "Unknown storage error.",
+                            text = summary.errorMessage ?: "Unbekannter Speicherfehler.",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1773,7 +1853,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
             },
             confirmButton = {
                 Button(onClick = { viewModel.dismissExportSummary() }) {
-                    Text("Done")
+                    Text("Fertig")
                 }
             }
         )
@@ -1792,14 +1872,14 @@ fun HistoryTab(viewModel: SnoreViewModel) {
             },
             title = {
                 Text(
-                    text = "Clear All History?",
+                    text = "Gesamten Verlauf löschen?",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
             },
             text = {
                 Text(
-                    text = "Are you sure you want to delete all recorded snoring events and associated local audio recordings? This action cannot be undone.",
+                    text = "Alle Nächte, Bewegungsdaten, Schnarch-Ereignisse und Aufnahmen werden gelöscht, auch die mit „Behalten“ markierten. Das lässt sich nicht rückgängig machen.",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1812,12 +1892,12 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Clear All")
+                    Text("Alles löschen")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text("Cancel")
+                    Text("Abbrechen")
                 }
             }
         )
@@ -1836,14 +1916,14 @@ fun HistoryTab(viewModel: SnoreViewModel) {
             },
             title = {
                 Text(
-                    text = "Clear All System Error Logs?",
+                    text = "Alle Fehlerprotokolle löschen?",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
             },
             text = {
                 Text(
-                    text = "Are you sure you want to clear all error diagnostic entries? This will not affect your tracked snoring sessions.",
+                    text = "Alle Fehlereinträge werden gelöscht. Deine Nächte bleiben erhalten.",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1856,12 +1936,12 @@ fun HistoryTab(viewModel: SnoreViewModel) {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Clear Error Logs")
+                    Text("Fehlerprotokolle löschen")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearErrorsDialog = false }) {
-                    Text("Cancel")
+                    Text("Abbrechen")
                 }
             }
         )
@@ -1876,7 +1956,7 @@ fun HistoryTab(viewModel: SnoreViewModel) {
             onExportTxt = {
                 pendingExportErrorLog = log
                 selectedErrorLogForDetails = null
-                val fileName = "SnoreDetector_Error_${log.id}_${log.timestamp}.txt"
+                val fileName = "open-sleep_Fehler_${log.id}_${log.timestamp}.txt"
                 txtErrorLogExportLauncher.launch(fileName)
             },
             onShareTxt = {
@@ -1966,7 +2046,7 @@ fun ErrorLogCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Share,
-                            contentDescription = "Export Error Log (.txt)",
+                            contentDescription = "Fehlerprotokoll als Textdatei speichern",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -1978,7 +2058,7 @@ fun ErrorLogCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Info,
-                            contentDescription = "Share Error Log",
+                            contentDescription = "Fehlerprotokoll teilen",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1990,7 +2070,7 @@ fun ErrorLogCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete Error Log",
+                            contentDescription = "Fehlerprotokoll löschen",
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -2032,7 +2112,7 @@ fun ErrorLogCard(
                     modifier = Modifier.testTag("details_error_btn_${log.id}")
                 ) {
                     Text(
-                        text = "View Full Diagnostics & Trace",
+                        text = "Alle Details anzeigen",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -2066,7 +2146,7 @@ fun ErrorLogDetailsDialog(
                     tint = MaterialTheme.colorScheme.error
                 )
                 Text(
-                    text = "Error Diagnostics #${log.id}",
+                    text = "Fehlerdetails #${log.id}",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
@@ -2086,19 +2166,19 @@ fun ErrorLogDetailsDialog(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Error Type: ${log.errorType}",
+                            text = "Fehlertyp: ${log.errorType}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Timestamp: $formattedDate",
+                            text = "Zeitpunkt: $formattedDate",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (log.component.isNotEmpty()) {
                             Text(
-                                text = "Component: ${log.component}",
+                                text = "Komponente: ${log.component}",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2108,7 +2188,7 @@ fun ErrorLogDetailsDialog(
 
                 // Message
                 Text(
-                    text = "Message:",
+                    text = "Meldung:",
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface
@@ -2130,7 +2210,7 @@ fun ErrorLogDetailsDialog(
                 // Diagnostics Details
                 if (log.diagnosticDetails.isNotBlank()) {
                     Text(
-                        text = "Diagnostic Details & Trace:",
+                        text = "Technische Details:",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface
@@ -2156,16 +2236,16 @@ fun ErrorLogDetailsDialog(
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onShareTxt) {
-                    Text("Share Text")
+                    Text("Text teilen")
                 }
                 Button(onClick = onExportTxt) {
-                    Text("Export .txt")
+                    Text("Als .txt speichern")
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text("Schließen")
             }
         }
     )
@@ -2181,13 +2261,14 @@ fun SnoreEventCard(
     onPlayClick: () -> Unit,
     onShareAudioClick: () -> Unit = {},
     onExportAudioClick: () -> Unit = {},
+    onKeepChange: (Boolean) -> Unit = {},
     onDeleteClick: () -> Unit,
     dateFormatter: SimpleDateFormat
 ) {
     val hasAudio = !event.audioFilePath.isNullOrEmpty()
     val formattedDate = remember(event.timestamp) { dateFormatter.format(Date(event.timestamp)) }
-    val durationText = remember(event.durationSeconds) { "Duration: ${String.format(Locale.US, "%.1f", event.durationSeconds)}s" }
-    val peakDbText = remember(event.maxDb) { "Peak: ${event.maxDb.toInt()} dB" }
+    val durationText = remember(event.durationSeconds) { "Dauer: ${String.format(Locale.GERMANY, "%.1f", event.durationSeconds)} s" }
+    val peakDbText = remember(event.maxDb) { "Pegel: ${event.maxDb.toInt()} dB" }
     val maxRmsText = remember(event.maxRms) { String.format(Locale.US, "%.4f", event.maxRms) }
     val meanZcrText = remember(event.meanZcr) { String.format(Locale.US, "%.3f", event.meanZcr) }
     val bandEnergyText = remember(event.meanBandEnergy) { String.format(Locale.US, "%.4f", event.meanBandEnergy) }
@@ -2279,7 +2360,7 @@ fun SnoreEventCard(
                         ) {
                             Icon(
                                 imageVector = if (isPlaying) Icons.Default.Warning else Icons.Default.PlayArrow,
-                                contentDescription = if (isPlaying) "Stop Recording" else "Play Recording",
+                                contentDescription = if (isPlaying) "Wiedergabe stoppen" else "Aufnahme abspielen",
                                 tint = if (isPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -2292,7 +2373,7 @@ fun SnoreEventCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Share,
-                                contentDescription = "Share Audio Recording",
+                                contentDescription = "Aufnahme teilen",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -2305,7 +2386,7 @@ fun SnoreEventCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "Save Audio File",
+                                contentDescription = "Aufnahme als Datei speichern",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -2318,11 +2399,25 @@ fun SnoreEventCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete Event",
+                            contentDescription = "Ereignis löschen",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+            }
+
+            if (hasAudio) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = event.keepClip, role = Role.Switch, onValueChange = onKeepChange)
+                        .testTag("keep_clip_${event.id}"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = "Behalten", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Switch(checked = event.keepClip, onCheckedChange = null)
                 }
             }
 
@@ -2338,15 +2433,15 @@ fun SnoreEventCard(
                     value = maxRmsText
                 )
                 AcousticLabel(
-                    title = "Mean ZCR",
+                    title = "Mittl. ZCR",
                     value = meanZcrText
                 )
                 AcousticLabel(
-                    title = "Band Energy",
+                    title = "Bandenergie",
                     value = bandEnergyText
                 )
                 AcousticLabel(
-                    title = "Low Freq.",
+                    title = "Tiefton",
                     value = lowFreqRatioText
                 )
             }
@@ -2462,7 +2557,7 @@ fun SettingsSectionHeader(
             }
             Icon(
                 imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                contentDescription = if (expanded) "$title zuklappen" else "$title aufklappen",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -2498,7 +2593,6 @@ fun SettingsTab(viewModel: SnoreViewModel) {
     val themeMode by viewModel.themeMode.collectAsState()
     val dynamicColor by viewModel.dynamicColor.collectAsState()
     val retentionDays by viewModel.retentionDays.collectAsState()
-    val keepEventSnippets by viewModel.keepEventSnippets.collectAsState()
     val lastPurgeRemoved by viewModel.lastPurgeRemoved.collectAsState()
 
     val context = LocalContext.current
@@ -2518,12 +2612,12 @@ fun SettingsTab(viewModel: SnoreViewModel) {
         // =========================================================================
         item(key = "section_dsp_header") {
             SettingsSectionHeader(
-                title = "DSP Acoustics & Detection",
-                subtitle = "Signal processing filters, thresholds, duration, and formula",
+                title = "Schnarcherkennung",
+                subtitle = "Filter, Schwellen und Mindestdauer",
                 icon = Icons.AutoMirrored.Filled.List,
                 expanded = isDspExpanded,
                 onToggle = { isDspExpanded = !isDspExpanded },
-                badgeText = "Primary",
+                badgeText = null,
                 testTag = "dsp_section_header"
             )
         }
@@ -2537,13 +2631,13 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "Detection Parameters & Acoustic Filters",
+                            text = "Erkennungsfilter",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Configure the 4 digital signal processing (DSP) acoustic filters and the duration threshold. The sound volume (amplitude dB) criterion is always active and mandatory. A snore is logged when the amplitude threshold and all other enabled filters match simultaneously (Logical AND) for the required duration.",
+                            text = "Vier akustische Filter und eine Mindestdauer bestimmen, was als Schnarchen gilt. Die Lautstärke wird immer geprüft. Ein Ereignis wird gespeichert, wenn alle aktiven Filter gleichzeitig und lange genug erfüllt sind.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp)
@@ -2555,17 +2649,17 @@ fun SettingsTab(viewModel: SnoreViewModel) {
             // Method 1: Sound Volume (Amplitude dB) - Mandatory / Always Active
             item(key = "settings_rms_method") {
                 ConfigureMethodCard(
-                    title = "1. Sound Volume (Amplitude dB)",
-                    thresholdType = "Minimum threshold",
+                    title = "1. Lautstärke (dB)",
+                    thresholdType = "Mindestwert",
                     comparisonSymbol = "≥",
-                    description = "Mandatory acoustic criterion (Value ≥ Threshold). This criterion is always active and cannot be disabled. Incoming audio must reach or exceed this decibel level to be considered for snoring detection. Normal quiet sleep acoustics are typically below 45 dB.",
+                    description = "Geräusche müssen mindestens so laut sein, um als Schnarchen zu gelten. Dieser Filter ist immer aktiv. Ruhiger Schlaf liegt meist unter 45 dB.",
                     isActive = true,
                     onActiveChange = { /* Always active */ },
                     value = rmsDbThreshold,
                     onValueChange = { viewModel.updateRmsDbThreshold(it) },
                     valueRange = 40.0f..85.0f,
                     labelFormatter = { "${it.toInt()} dB" },
-                    defaultValueLabel = "55 dB (Always Active)",
+                    defaultValueLabel = "55 dB",
                     isToggleable = false,
                     testTag = "rms_method"
                 )
@@ -2574,17 +2668,17 @@ fun SettingsTab(viewModel: SnoreViewModel) {
             // Method 2: Zero crossing rate
             item(key = "settings_zcr_method") {
                 ConfigureMethodCard(
-                    title = "2. Zero-Crossing Rate (Pitch)",
-                    thresholdType = "Maximum threshold",
+                    title = "2. Nulldurchgangsrate (Tonhöhe)",
+                    thresholdType = "Höchstwert",
                     comparisonSymbol = "≤",
-                    description = "Maximum threshold (Value ≤ Threshold). Snoring is a low-pitched rumble with few zero-crossings. Sounds with higher frequencies (speech, whispers, hisses) exceed this limit and are filtered out.",
+                    description = "Schnarchen ist ein tiefes Brummen mit wenigen Nulldurchgängen. Höhere Geräusche wie Sprache, Flüstern oder Zischen liegen über der Grenze und werden aussortiert.",
                     isActive = useZcr,
                     onActiveChange = { viewModel.updateUseZcr(it) },
                     value = zcrThreshold,
                     onValueChange = { viewModel.updateZcrThreshold(it) },
                     valueRange = 0.05f..0.35f,
                     labelFormatter = { String.format("%.3f", it) },
-                    defaultValueLabel = "0.150 (Enabled)",
+                    defaultValueLabel = "0,150 (an)",
                     testTag = "zcr_method"
                 )
             }
@@ -2592,17 +2686,17 @@ fun SettingsTab(viewModel: SnoreViewModel) {
             // Method 3: Core Snoring Band frequency energy
             item(key = "settings_band_method") {
                 ConfigureMethodCard(
-                    title = "3. Snoring Frequency Band Energy",
-                    thresholdType = "Minimum threshold",
+                    title = "3. Energie im Schnarchband",
+                    thresholdType = "Mindestwert",
                     comparisonSymbol = "≥",
-                    description = "Minimum threshold (Value ≥ Threshold). Measures energy concentrated in the 100 Hz – 1,000 Hz human snoring frequency band. Filters out flat background ambient noise.",
+                    description = "Misst die Energie zwischen 100 und 1000 Hz, wo Schnarchen liegt. Gleichmäßiges Hintergrundrauschen wird aussortiert.",
                     isActive = useBandEnergy,
                     onActiveChange = { viewModel.updateUseBandEnergy(it) },
                     value = bandEnergyThreshold,
                     onValueChange = { viewModel.updateBandEnergyThreshold(it) },
                     valueRange = 0.005f..0.04f,
                     labelFormatter = { String.format("%.4f", it) },
-                    defaultValueLabel = "0.0150 (Enabled)",
+                    defaultValueLabel = "0,0150 (an)",
                     testTag = "band_method"
                 )
             }
@@ -2610,17 +2704,17 @@ fun SettingsTab(viewModel: SnoreViewModel) {
             // Method 4: Low-Frequency Energy ratio
             item(key = "settings_low_freq_method") {
                 ConfigureMethodCard(
-                    title = "4. Low-Frequency Energy Ratio",
-                    thresholdType = "Minimum threshold",
+                    title = "4. Tiefton-Anteil",
+                    thresholdType = "Mindestwert",
                     comparisonSymbol = "≥",
-                    description = "Minimum threshold (Value ≥ Threshold). Percentage of total sound energy located below 500 Hz. Deep airway snoring vibrations are concentrated in this low-frequency zone.",
+                    description = "Anteil der Schallenergie unter 500 Hz. Schnarchen liegt überwiegend in diesem Bereich.",
                     isActive = useLowFreqRatio,
                     onActiveChange = { viewModel.updateUseLowFreqRatio(it) },
                     value = lowFreqRatioThreshold,
                     onValueChange = { viewModel.updateLowFreqRatioThreshold(it) },
                     valueRange = 0.40f..0.90f,
                     labelFormatter = { "${(it * 100).toInt()}%" },
-                    defaultValueLabel = "65% (Enabled)",
+                    defaultValueLabel = "65% (an)",
                     testTag = "low_freq_method"
                 )
             }
@@ -2640,7 +2734,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "5. Minimum Event Duration (Time Filter)",
+                                text = "5. Mindestdauer",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -2652,7 +2746,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = "Time Condition",
+                                    text = "Zeit",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -2668,20 +2762,20 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Duration threshold (Continuous persistence)",
+                                text = "Ununterbrochene Dauer",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Default: 1.0s",
+                                text = "Standard: 1,0 s",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         Text(
-                            text = "Minimum threshold (Duration ≥ Threshold). The sound must satisfy all active acoustic filters continuously for at least this duration to be logged as a snore incident. Filters out brief noises like coughs, bed creaks, or throat clearing.",
+                            text = "So lange müssen alle aktiven Filter ununterbrochen erfüllt sein. Kurze Geräusche wie Husten, Räuspern oder ein knarrendes Bett werden aussortiert.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 6.dp)
@@ -2693,7 +2787,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Min: Duration ≥ ${String.format("%.1f", minDurationSeconds)} s",
+                                text = "Dauer ≥ ${String.format("%.1f", minDurationSeconds)} s",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -2741,19 +2835,19 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Pause Triggers During Media Playback",
+                                    text = "Bei Medienwiedergabe pausieren",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "(Default: Enabled)",
+                                    text = "(Standard: an)",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
-                                text = "Automatically suppress false snoring triggers while podcasts, audiobooks, or music are playing on the device (e.g. while falling asleep). Snoring detection resumes automatically the moment media stops.",
+                                text = "Solange auf dem Handy Podcasts, Hörbücher oder Musik laufen, wird kein Schnarchen erkannt. Danach läuft die Erkennung automatisch weiter.",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 2.dp)
@@ -2793,12 +2887,12 @@ fun SettingsTab(viewModel: SnoreViewModel) {
         // =========================================================================
         item(key = "section_general_header") {
             SettingsSectionHeader(
-                title = "General & Additional Settings",
-                subtitle = "Audio input hardware, recordings, notifications, theming, and reset",
+                title = "Allgemein",
+                subtitle = "Mikrofon, Aufnahmen, Hinweise, Aussehen, Zurücksetzen",
                 icon = Icons.Default.Settings,
                 expanded = isGeneralExpanded,
                 onToggle = { isGeneralExpanded = !isGeneralExpanded },
-                badgeText = "Hardware & Preferences",
+                badgeText = null,
                 testTag = "general_section_header"
             )
         }
@@ -2820,13 +2914,13 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Audio Input Source (Microphone)",
+                                    text = "Mikrofon",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Target: ${if (selectedAudioInputName.isBlank()) "Default Phone Microphone" else selectedAudioInputName}",
+                                    text = "Gewählt: ${selectedAudioInputName.ifBlank { AudioInputDevice.PHONE_MIC.name }}",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2834,20 +2928,20 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             IconButton(
                                 onClick = {
                                     viewModel.refreshAvailableInputDevices()
-                                    Toast.makeText(context, "Scanning audio devices...", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Mikrofone werden gesucht …", Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.testTag("refresh_audio_inputs_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Scan for connected audio devices",
+                                    contentDescription = "Nach verbundenen Mikrofonen suchen",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
 
                         Text(
-                            text = "Choose which microphone to use for snoring detection. The app supports microphones in both wired and Bluetooth audio devices while allowing media playback—such as audiobooks, podcasts, or music—and headphone controls to continue working without interruption.",
+                            text = "Mit diesem Mikrofon wird Schnarchen erkannt. Möglich sind auch Kabel-, USB- und Bluetooth-Mikrofone. Medienwiedergabe und Kopfhörertasten funktionieren weiter.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
@@ -2873,7 +2967,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                                             .background(MaterialTheme.colorScheme.primary)
                                     )
                                     Text(
-                                        text = "Live Active Input: $activeInputDeviceName",
+                                        text = "Gerade verwendet: $activeInputDeviceName",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -2905,7 +2999,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Selected device \"$selectedAudioInputName\" is not currently connected. System is falling back to the default Phone Microphone automatically.",
+                                        text = "„$selectedAudioInputName“ ist nicht verbunden. Bis dahin wird das Handy-Mikrofon verwendet.",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onErrorContainer
                                     )
@@ -2981,8 +3075,8 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                                             text = when {
                                                 device.isBluetooth -> "Bluetooth"
                                                 device.isUsb -> "USB"
-                                                device.isWired -> "Wired"
-                                                else -> "Built-in"
+                                                device.isWired -> "Kabel"
+                                                else -> "Eingebaut"
                                             },
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
@@ -3009,7 +3103,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                         if (availableInputDevices.size == 1) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "💡 Tip: To use a Bluetooth headset’s microphone, first connect the headset in Android Settings → Bluetooth, then tap the Refresh button above.",
+                                text = "💡 Tipp: Für ein Bluetooth-Mikrofon das Headset zuerst in den Android-Einstellungen verbinden und dann oben auf Aktualisieren tippen.",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3038,19 +3132,19 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Save Audio Recordings (.WAV)",
+                                    text = "Schnarch-Clips speichern",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "(Default: Enabled)",
+                                    text = "(Standard: an)",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
-                                text = "Extract and persist short audio clippings of detected snoring incidents locally to play back in history logs.",
+                                text = "Speichert kurze Aufnahmen erkannter Schnarch-Ereignisse nur auf diesem Gerät, zum Anhören im Verlauf.",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3068,7 +3162,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                 }
             }
 
-            // Local audio retention: raw WAVs age out, event snippets & analyses stay
+            // Clip retention: clips age out unless kept, events stay
             item(key = "settings_audio_retention") {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -3078,11 +3172,11 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "Audio-Aufbewahrung (lokal)",
+                            text = "Clips automatisch löschen",
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Rohe WAVs werden nach der gewählten Frist gelöscht. Ereignis-Ausschnitte und Auswertungen bleiben dauerhaft.",
+                            text = "Schnarch-Clips werden nach dieser Frist automatisch gelöscht, außer sie sind im Verlauf mit „Behalten“ markiert. Zeiten und Auswertungen bleiben. (Standard: 14 Tage)",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3090,32 +3184,13 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(top = 10.dp)
                         ) {
-                            listOf(0, 7, 14, 30).forEach { days ->
+                            listOf(7, 14, 30).forEach { days ->
                                 FilterChip(
                                     selected = retentionDays == days,
                                     onClick = { viewModel.updateRetentionDays(days) },
-                                    label = { Text(if (days == 0) "sofort" else "$days Tage", fontSize = 12.sp) }
+                                    label = { Text("$days Tage", fontSize = 12.sp) }
                                 )
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Ereignis-Ausschnitte behalten", fontSize = 13.sp)
-                                Text(
-                                    "Schnarch-Clips bleiben erhalten, auch wenn rohes Audio gelöscht wird.",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = keepEventSnippets,
-                                onCheckedChange = { viewModel.updateKeepEventSnippets(it) },
-                                modifier = Modifier.testTag("keep_snippets_switch")
-                            )
                         }
                         OutlinedButton(
                             onClick = { viewModel.purgeExpiredAudio() },
@@ -3125,7 +3200,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                         }
                         if (lastPurgeRemoved > 0) {
                             Text(
-                                text = "$lastPurgeRemoved Datei(en) gelöscht",
+                                text = "Gelöschte Clips: $lastPurgeRemoved",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 6.dp)
@@ -3156,19 +3231,19 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Real-Time Snore Notifications",
+                                    text = "Hinweis bei Schnarchen",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "(Default: Disabled)",
+                                    text = "(Standard: aus)",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
-                                text = "Send an immediate high-priority Android notification when a snoring incident is confirmed. Can be used with compatible notification or companion devices to provide additional alerts.",
+                                text = "Zeigt sofort eine Benachrichtigung, wenn Schnarchen erkannt wurde. Verbundene Uhren oder Armbänder können sie weitergeben.",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 2.dp)
@@ -3202,19 +3277,19 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Appearance & Theming",
+                                text = "Aussehen",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Default: System",
+                                text = "Standard: System",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(
-                            text = "Customize the app theme mode and Material You dynamic color scheme.",
+                            text = "Hell, dunkel oder wie das System, auf Wunsch mit den Farben deines Hintergrundbilds.",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
@@ -3222,7 +3297,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
 
                         // Theme Mode Selector Chips
                         Text(
-                            text = "Theme Mode",
+                            text = "Design",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -3237,8 +3312,8 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                                 val isSelected = themeMode == mode
                                 val label = when (mode) {
                                     ThemeMode.SYSTEM -> "System"
-                                    ThemeMode.LIGHT -> "Light"
-                                    ThemeMode.DARK -> "Dark"
+                                    ThemeMode.LIGHT -> "Hell"
+                                    ThemeMode.DARK -> "Dunkel"
                                 }
                                 FilterChip(
                                     selected = isSelected,
@@ -3273,13 +3348,13 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Dynamic Color (Material You)",
+                                        text = "Dynamische Farben (Material You)",
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Derive color palette from your Android wallpaper and system palette. (Default: On)",
+                                        text = "Übernimmt die Farben deines Hintergrundbilds. (Standard: an)",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -3319,14 +3394,14 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Reset Settings & Parameters",
+                                text = "Einstellungen zurücksetzen",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         Text(
-                            text = "Restore all 4 DSP acoustic filters, threshold parameters, minimum duration condition (1.0s), audio recording preference, microphone input source selection, and appearance settings back to their source-of-truth defaults.",
+                            text = "Setzt Filter, Schwellen, Mindestdauer, Clip-Speicherung, Löschfrist, Mikrofon, Hinweise und Aussehen auf den Standard zurück.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3338,7 +3413,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
-                                text = "Restore All Defaults",
+                                text = "Auf Standard zurücksetzen",
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -3362,7 +3437,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "About Snore Detector",
+                            text = "Über open-sleep",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -3374,7 +3449,7 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Open Source (FOSS) • 100% On-Device Acoustic Signal Processing",
+                            text = "Open Source, alle Daten bleiben auf dem Gerät.\nGeänderter Fork von FOSS Snore Detector, Copyright 2026 elgrande73, Apache-Lizenz 2.0.\ngithub.com/elgrande73/FOSS-snore-detector-android-app",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3391,14 +3466,14 @@ fun SettingsTab(viewModel: SnoreViewModel) {
             onDismissRequest = { showResetSettingsDialog = false },
             title = {
                 Text(
-                    text = "Restore Default Settings?",
+                    text = "Einstellungen zurücksetzen?",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
             },
             text = {
                 Text(
-                    text = "This will reset all detection parameters, acoustic thresholds, audio recording preferences, microphone input selection, and theming options to their original default values. Your recorded history logs will not be affected.",
+                    text = "Alle Einstellungen werden auf den Standard gesetzt, auch die Löschfrist für Clips (14 Tage). Deine Nächte bleiben erhalten.",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3408,15 +3483,15 @@ fun SettingsTab(viewModel: SnoreViewModel) {
                     onClick = {
                         viewModel.resetAllSettingsToDefaults()
                         showResetSettingsDialog = false
-                        Toast.makeText(context, "All settings restored to defaults", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Einstellungen zurückgesetzt", Toast.LENGTH_SHORT).show()
                     }
                 ) {
-                    Text("Restore Defaults")
+                    Text("Zurücksetzen")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetSettingsDialog = false }) {
-                    Text("Cancel")
+                    Text("Abbrechen")
                 }
             }
         )
@@ -3454,7 +3529,7 @@ fun DspFormulaCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Active Detection Formula",
+                    text = "Aktive Erkennungsregel",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -3466,7 +3541,7 @@ fun DspFormulaCard(
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "Volume (Mandatory) + $optionalFiltersCount of 3 Optional Filters",
+                        text = "Lautstärke + $optionalFiltersCount von 3 Filtern",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -3475,7 +3550,7 @@ fun DspFormulaCard(
             }
 
             Text(
-                text = "How snore events are determined in the detection algorithm:",
+                text = "So wird ein Schnarch-Ereignis erkannt:",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
@@ -3492,7 +3567,7 @@ fun DspFormulaCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "SNORE DETECTED & LOGGED =",
+                        text = "SCHNARCHEN =",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         color = MaterialTheme.colorScheme.primary,
@@ -3502,18 +3577,18 @@ fun DspFormulaCard(
                     // 1. Mandatory RMS dB Volume Condition (Always present)
                     FormulaConditionRow(
                         isFirst = true,
-                        label = "Sound Volume (Mandatory)",
+                        label = "Lautstärke",
                         condition = "≥ ${rmsDbThreshold.toInt()} dB",
-                        direction = "Mandatory threshold"
+                        direction = "Immer aktiv"
                     )
 
                     // 2. ZCR Condition
                     if (useZcr) {
                         FormulaConditionRow(
                             isFirst = false,
-                            label = "Zero-Crossing Rate",
+                            label = "Nulldurchgangsrate",
                             condition = "≤ ${String.format("%.3f", zcrThreshold)}",
-                            direction = "Maximum threshold"
+                            direction = "Höchstwert"
                         )
                     }
 
@@ -3521,9 +3596,9 @@ fun DspFormulaCard(
                     if (useBandEnergy) {
                         FormulaConditionRow(
                             isFirst = false,
-                            label = "Snore Band Energy",
+                            label = "Schnarchband-Energie",
                             condition = "≥ ${String.format("%.4f", bandEnergyThreshold)}",
-                            direction = "Minimum threshold"
+                            direction = "Mindestwert"
                         )
                     }
 
@@ -3531,18 +3606,18 @@ fun DspFormulaCard(
                     if (useLowFreqRatio) {
                         FormulaConditionRow(
                             isFirst = false,
-                            label = "Low-Freq Ratio (<500Hz)",
+                            label = "Tiefton-Anteil (<500 Hz)",
                             condition = "≥ ${(lowFreqRatioThreshold * 100).toInt()}%",
-                            direction = "Minimum threshold"
+                            direction = "Mindestwert"
                         )
                     }
 
                     // 5. Time Condition
                     FormulaConditionRow(
                         isFirst = false,
-                        label = "Continuous Duration",
-                        condition = "≥ ${String.format("%.1f", minDurationSeconds)}s",
-                        direction = "Time condition"
+                        label = "Dauer am Stück",
+                        condition = "≥ ${String.format("%.1f", minDurationSeconds)} s",
+                        direction = "Zeit"
                     )
                 }
             }
@@ -3550,7 +3625,7 @@ fun DspFormulaCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Logical Rule: The mandatory sound volume threshold and every enabled optional acoustic filter must be satisfied simultaneously (Logical AND). Once met, the snoring audio must persist continuously for at least the configured duration to be recorded.",
+                text = "Lautstärke und alle eingeschalteten Filter müssen gleichzeitig erfüllt sein, und zwar mindestens so lange wie die eingestellte Dauer.",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 15.sp
@@ -3578,7 +3653,7 @@ fun FormulaConditionRow(
                     .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
                 Text(
-                    text = "AND",
+                    text = "UND",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.primary
@@ -3676,12 +3751,12 @@ fun ConfigureMethodCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "Always Active",
+                                contentDescription = "Immer aktiv",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "Always Active",
+                                text = "Immer aktiv",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -3712,8 +3787,8 @@ fun ConfigureMethodCard(
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = if (!isToggleable) "Mandatory ($thresholdType: Value $comparisonSymbol Threshold)"
-                               else "$thresholdType (Value $comparisonSymbol Threshold)",
+                        text = if (!isToggleable) "Pflicht ($thresholdType: Wert $comparisonSymbol Schwelle)"
+                               else "$thresholdType (Wert $comparisonSymbol Schwelle)",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
@@ -3722,7 +3797,7 @@ fun ConfigureMethodCard(
 
                 if (defaultValueLabel != null) {
                     Text(
-                        text = "Default: $defaultValueLabel",
+                        text = "Standard: $defaultValueLabel",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

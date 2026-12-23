@@ -1,6 +1,7 @@
 package com.aistudio.snoredetector.afkwd.data
 
 import androidx.compose.runtime.Immutable
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -18,5 +19,7 @@ data class SnoreEvent(
     val meanZcr: Float,                        // Mean zero-crossing rate over the event (0..1)
     val meanBandEnergy: Float,                 // Mean core band energy in the 100-1000Hz band
     val meanLowFreqRatio: Float,               // Mean ratio of energy below 500Hz
-    val audioFilePath: String? = null          // Relative or absolute path to the WAV clip
+    val audioFilePath: String? = null,         // Path to the WAV clip; null if never saved or already expired
+    @ColumnInfo(defaultValue = "0")
+    val keepClip: Boolean = false              // User marked the clip as kept: exempt from retention
 )

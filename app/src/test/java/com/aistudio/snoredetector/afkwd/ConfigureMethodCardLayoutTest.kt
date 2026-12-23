@@ -40,10 +40,10 @@ class ConfigureMethodCardLayoutTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
             MyApplicationTheme {
                 ConfigureMethodCard(
-                    title = "1. Sound Volume (Amplitude dB)",
-                    thresholdType = "Minimum",
+                    title = "1. Lautstärke (dB)",
+                    thresholdType = "Mindestwert",
                     comparisonSymbol = "≥",
-                    description = "Mandatory acoustic criterion (Value ≥ Threshold).",
+                    description = "Dieser Filter ist immer aktiv.",
                     isActive = true,
                     onActiveChange = {},
                     value = 55f,
@@ -58,7 +58,7 @@ class ConfigureMethodCardLayoutTest {
             }
         }
 
-        val badge = composeTestRule.onNodeWithText("Always Active").getUnclippedBoundsInRoot()
+        val badge = composeTestRule.onNodeWithText("Immer aktiv").getUnclippedBoundsInRoot()
         assertTrue(
             "Always Active badge wrapped: ${badge.width} x ${badge.height}",
             badge.width > badge.height * 2

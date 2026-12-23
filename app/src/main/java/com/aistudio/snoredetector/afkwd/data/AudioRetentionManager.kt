@@ -1,40 +1,52 @@
 package com.aistudio.snoredetector.afkwd.data
 
+import android.content.Context
 import android.util.Log
 import java.io.File
 
 /**
- * Applies a [RetentionPolicy] to locally stored audio files.
- *
- * Local only: it just unlinks files on the device. Analysis results and event
- * rows are never touched here — only raw audio ages out.
+ * Deletes expired snore clips from the clip folder. Event rows stay; only their
+ * audioFilePath is cleared.
  */
 object AudioRetentionManager {
 
     private const val TAG = "AudioRetentionManager"
 
-    /** Returns the files that the policy would delete right now (no side effect). */
-    fun planPurge(nowMillis: Long, files: List<AudioFileRef>, policy: RetentionPolicy): List<AudioFileRef> =
-        policy.expiredFiles(nowMillis, files)
+    fun clipDir(context: Context): File = File(context.filesDir, "snore_clips")
+
+    /** Purges with the user's settings. Never throws, so it cannot disturb a starting night. */
+    suspend fun purge(context: Context, snoreDao: SnoreDao): Int = try {
+        val prefs = context.getSharedPreferences(RetentionSettings.PREFS_NAME, Context.MODE_PRIVATE)
+        purge(System.currentTimeMillis(), clipDir(context), snoreDao, RetentionSettings(prefs).policy())
+    } catch (e: Exception) {
+        Log.e(TAG, "Clip retention failed", e)
+        0
+    }
 
     /**
-     * Deletes the expired files and returns the paths actually removed.
-     * Missing files are treated as already removed (no error).
+     * Returns the number of deleted files. A clip that is still being written is safe: it has
+     * no event row yet and its file is far younger than any cutoff.
      */
-    fun purge(nowMillis: Long, files: List<AudioFileRef>, policy: RetentionPolicy): List<String> {
-        val removed = ArrayList<String>()
-        for (ref in planPurge(nowMillis, files, policy)) {
-            try {
-                val file = File(ref.path)
-                if (!file.exists() || file.delete()) {
-                    removed += ref.path
-                } else {
-                    Log.w(TAG, "Could not delete expired audio: ${ref.path}")
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error deleting expired audio ${ref.path}", e)
+    suspend fun purge(nowMillis: Long, clipDir: File, snoreDao: SnoreDao, policy: RetentionPolicy): Int {
+        val dir = clipDir.canonicalFile
+        val cutoff = policy.cutoffMillis(nowMillis)
+        var removed = 0
+
+        for (event in snoreDao.getExpiredClips(cutoff)) {
+            val file = File(event.audioFilePath ?: continue).canonicalFile
+            if (file.parentFile != dir) {
+                Log.w(TAG, "Clip of event ${event.id} is outside the clip folder; not touched")
+                continue
             }
+            // Clear first and only if still not kept: the user may tap "Behalten" right now.
+            if (snoreDao.clearExpiredClip(event.id) == 1 && file.delete()) removed++
         }
+
+        // Files without an event row, e.g. after a crash between writing the clip and the row.
+        val referenced = snoreDao.getClipPaths().map { File(it).canonicalFile }.toSet()
+        dir.listFiles()
+            ?.filter { it.isFile && it.canonicalFile !in referenced && it.lastModified() < cutoff }
+            ?.forEach { if (it.delete()) removed++ }
         return removed
     }
 }

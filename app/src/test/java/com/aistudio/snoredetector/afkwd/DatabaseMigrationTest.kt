@@ -89,4 +89,64 @@ class DatabaseMigrationTest {
             db.close()
         }
     }
+
+    /** Creates the database as schema v3 left it, with one snore event and one movement epoch. */
+    private fun createVersion3Database() {
+        createVersion1Database()
+        SQLiteDatabase.openDatabase(
+            context.getDatabasePath(dbName).path, null, SQLiteDatabase.OPEN_READWRITE
+        ).use { db ->
+            db.execSQL(
+                "CREATE TABLE `error_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`timestamp` INTEGER NOT NULL, `errorType` TEXT NOT NULL, `message` TEXT NOT NULL, " +
+                    "`diagnosticDetails` TEXT NOT NULL, `component` TEXT NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE TABLE `movement_epochs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`timestamp` INTEGER NOT NULL, `durationMillis` INTEGER NOT NULL, " +
+                    "`sampleCount` INTEGER NOT NULL, `meanMagnitude` REAL NOT NULL, " +
+                    "`stdevMagnitude` REAL NOT NULL, `activityCount` REAL NOT NULL)"
+            )
+            db.execSQL("INSERT INTO error_logs VALUES (1, 5, 'OLD', 'm', 'd', 'c')")
+            db.execSQL("INSERT INTO movement_epochs VALUES (1, 1771372800000, 30000, 150, 9.8, 0.02, 2.0)")
+            db.version = 3
+        }
+    }
+
+    /** Opens with all migrations (Room validates the v4 schema) and checks the old event. */
+    private fun withMigratedDatabase(check: suspend (AppDatabase) -> Unit) = runBlocking {
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            with(db.snoreDao().getAllEvents().first().single()) {
+                assertEquals(1771372800000L, timestamp)
+                assertEquals("clip.wav", audioFilePath)
+                assertEquals(false, keepClip)
+            }
+            db.nightDao().beginNight(1L)
+            assertEquals(1, db.nightDao().getAllNights().first().size)
+            check(db)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migrate1To4_preservesData() {
+        createVersion1Database()
+        withMigratedDatabase { }
+    }
+
+    @Test
+    fun migrate3To4_preservesData() {
+        createVersion3Database()
+        withMigratedDatabase { db ->
+            val epoch = db.movementDao().getEpochsBetween(0L, Long.MAX_VALUE).first().single()
+            assertEquals(1771372800000L, epoch.timestamp)
+            assertEquals(0.02f, epoch.stdevMagnitude, 0.0001f)
+            assertEquals("OLD", db.errorLogDao().getAllLogs().first().single().errorType)
+        }
+    }
 }

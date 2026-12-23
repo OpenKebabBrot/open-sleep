@@ -38,7 +38,7 @@ class ActigraphyCollector(context: Context) : SensorEventListener {
     private var sampleCount = 0
     private var sumMagnitude = 0.0
     private var sumSquaredMagnitude = 0.0
-    private var sumAbsDeviation = 0.0
+    private var lastSampleMillis = 0L
     private var onEpoch: ((MovementEpoch) -> Unit)? = null
 
     val isAvailable: Boolean get() = accelerometer != null
@@ -52,7 +52,8 @@ class ActigraphyCollector(context: Context) : SensorEventListener {
             return false
         }
         this.onEpoch = onEpoch
-        resetWindow(System.currentTimeMillis())
+        lastSampleMillis = System.currentTimeMillis()
+        resetWindow(lastSampleMillis)
         val ok = sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
         running = ok
         if (ok) Log.d(TAG, "Actigraphy collector started") else Log.w(TAG, "Failed to register listener")
@@ -64,7 +65,7 @@ class ActigraphyCollector(context: Context) : SensorEventListener {
         running = false
         sensorManager.unregisterListener(this)
         // Flush a partial window so a short session is not lost.
-        flushWindow(System.currentTimeMillis())
+        flushWindow(lastSampleMillis)
         onEpoch = null
         Log.d(TAG, "Actigraphy collector stopped")
     }
@@ -74,14 +75,22 @@ class ActigraphyCollector(context: Context) : SensorEventListener {
         val x = event.values[0].toDouble()
         val y = event.values[1].toDouble()
         val z = event.values[2].toDouble()
-        val magnitude = sqrt(x * x + y * y + z * z)
+        addSample(sqrt(x * x + y * y + z * z), System.currentTimeMillis())
+    }
+
+    internal fun addSample(magnitude: Double, now: Long) {
+        // Without samples nothing was measured: end the epoch at the last sample so that a
+        // sensor gap (or a clock change) never becomes part of an epoch.
+        if (abs(now - lastSampleMillis) > MAX_SAMPLE_GAP_MILLIS) {
+            flushWindow(lastSampleMillis)
+            resetWindow(now)
+        }
+        lastSampleMillis = now
 
         sampleCount++
         sumMagnitude += magnitude
         sumSquaredMagnitude += magnitude * magnitude
-        sumAbsDeviation += abs(magnitude - GRAVITY)
 
-        val now = System.currentTimeMillis()
         if (now - windowStartMillis >= MovementEpoch.EPOCH_MILLIS) {
             flushWindow(now)
         }
@@ -94,7 +103,6 @@ class ActigraphyCollector(context: Context) : SensorEventListener {
         sampleCount = 0
         sumMagnitude = 0.0
         sumSquaredMagnitude = 0.0
-        sumAbsDeviation = 0.0
     }
 
     private fun flushWindow(nowMillis: Long) {
@@ -106,16 +114,16 @@ class ActigraphyCollector(context: Context) : SensorEventListener {
         val mean = sumMagnitude / n
         val variance = (sumSquaredMagnitude / n) - (mean * mean)
         val stdev = if (variance > 0.0) sqrt(variance) else 0.0
-        val meanDeviation = sumAbsDeviation / n
 
         val epoch = MovementEpoch(
             timestamp = windowStartMillis,
-            durationMillis = nowMillis - windowStartMillis,
+            durationMillis = (nowMillis - windowStartMillis).coerceAtLeast(0L),
             sampleCount = sampleCount,
             meanMagnitude = mean.toFloat(),
             stdevMagnitude = stdev.toFloat(),
-            // Scale the mean deviation from gravity into a stable activity score.
-            activityCount = meanDeviation * ACTIVITY_SCALE
+            // Spread around the epoch's own mean: a constant sensor offset cancels out, unlike
+            // the distance to a fixed 9.80665, which reported the offset as movement.
+            activityCount = stdev * ACTIVITY_SCALE
         )
         onEpoch?.invoke(epoch)
         resetWindow(nowMillis)
@@ -123,7 +131,7 @@ class ActigraphyCollector(context: Context) : SensorEventListener {
 
     companion object {
         private const val TAG = "ActigraphyCollector"
-        private const val GRAVITY = 9.80665
+        private const val MAX_SAMPLE_GAP_MILLIS = 5_000L
         private const val ACTIVITY_SCALE = 100.0
     }
 }

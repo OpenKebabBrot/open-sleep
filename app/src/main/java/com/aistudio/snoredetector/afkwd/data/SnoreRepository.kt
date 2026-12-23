@@ -10,27 +10,40 @@ import kotlinx.coroutines.flow.emptyFlow
 class SnoreRepository(
     private val snoreDao: SnoreDao,
     private val errorLogDao: ErrorLogDao? = null,
-    private val movementDao: MovementDao? = null
+    private val movementDao: MovementDao? = null,
+    private val nightDao: NightDao? = null
 ) {
 
     val allEvents: Flow<List<SnoreEvent>> = snoreDao.getAllEvents()
     val allErrorLogs: Flow<List<ErrorLog>> = errorLogDao?.getAllLogs() ?: emptyFlow()
-    val allMovementEpochs: Flow<List<MovementEpoch>> = movementDao?.getAllEpochs() ?: emptyFlow()
+    val allNights: Flow<List<SleepNight>> = nightDao?.getAllNights() ?: emptyFlow()
+
+    /** Movement of exactly this night; measurements between nights belong to none. */
+    fun movementEpochsOf(night: SleepNight): Flow<List<MovementEpoch>> =
+        movementDao?.getEpochsBetween(night.startMillis, night.endMillis ?: Long.MAX_VALUE) ?: emptyFlow()
+
+    suspend fun beginNight(startMillis: Long) {
+        nightDao?.beginNight(startMillis)
+    }
+
+    suspend fun endNight(startMillis: Long, endMillis: Long) {
+        nightDao?.setEnd(startMillis, endMillis)
+    }
+
+    suspend fun closeOrphanedNights(startedBefore: Long) {
+        nightDao?.closeOrphanedNights(startedBefore)
+    }
 
     suspend fun insertMovementEpoch(epoch: MovementEpoch): Long {
         return movementDao?.insertEpoch(epoch) ?: -1L
     }
 
-    suspend fun getMovementEpochsSince(fromMillis: Long): List<MovementEpoch> {
-        return movementDao?.getEpochsSince(fromMillis) ?: emptyList()
-    }
-
-    suspend fun deleteMovementEpochsBefore(beforeMillis: Long) {
-        movementDao?.deleteEpochsBefore(beforeMillis)
-    }
-
     suspend fun insertEvent(event: SnoreEvent): Long {
         return snoreDao.insertEvent(event)
+    }
+
+    suspend fun setKeepClip(id: Int, keep: Boolean) {
+        snoreDao.setKeepClip(id, keep)
     }
 
     suspend fun deleteEventById(id: Int) {
@@ -39,6 +52,8 @@ class SnoreRepository(
 
     suspend fun clearHistory() {
         snoreDao.deleteAllEvents()
+        movementDao?.deleteAllEpochs()
+        nightDao?.deleteAllNights()
     }
 
     suspend fun insertErrorLog(log: ErrorLog): Long {

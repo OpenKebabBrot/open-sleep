@@ -21,8 +21,8 @@ data class MovementEpoch(
     val durationMillis: Long,     // Actual covered window (usually EPOCH_MILLIS)
     val sampleCount: Int,         // Number of accelerometer samples aggregated
     val meanMagnitude: Float,     // Mean of sqrt(x^2+y^2+z^2), in m/s^2
-    val stdevMagnitude: Float,    // Standard deviation of the magnitude
-    val activityCount: Double     // Diurnal activity score used by the stager
+    val stdevMagnitude: Float,    // Standard deviation of the magnitude; the movement signal
+    val activityCount: Double     // stdevMagnitude * 100, kept for schema compatibility
 ) {
     companion object {
         const val EPOCH_MILLIS = 30_000L
