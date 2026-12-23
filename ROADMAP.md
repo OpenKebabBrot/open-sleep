@@ -69,10 +69,11 @@ Offen aus dem Code-Review: Mikrofonausfall mitten in der Nacht melden, Lautstär
 |---|---|---|
 | 2.1 | Wecker zur festen Zeit, der auch klingelt, wenn die Aufzeichnung abgebrochen ist | M |
 | 2.2 | Schlummern und Stoppen, auch bei gesperrtem Bildschirm; Wecker nach Neustart wiederherstellen | M |
+| 2.3 | „Schlafen gehen“ stellt auch den Wecker, das Ausschalten des Weckers beendet die Nacht (Schlummern nicht) | S |
 
 Das Weckfenster folgt nach der Messprüfung (4.4).
 
-**Fertig, wenn:** der Wecker auf dem Pixel auch bei gesperrtem Bildschirm, nach Neustart und ohne laufende Aufzeichnung klingelt.
+**Fertig, wenn:** der Wecker auf dem Pixel auch bei gesperrtem Bildschirm, nach Neustart und ohne laufende Aufzeichnung klingelt. „Schlafen gehen“ stellt ihn mit, und nach dem Ausschalten steht die Nacht beendet im Verlauf.
 
 ## Phase 3 – Messung prüfen (v0.3)
 
